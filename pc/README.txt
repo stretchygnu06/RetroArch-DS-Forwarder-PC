@@ -1,0 +1,181 @@
+RetroArch/DS Forwarder PC
+=========================
+
+Two windows in this folder: RetroArch Forwarder PC (RetroArch games) and
+DS Forwarder PC (Nintendo DS games, further down). Guia en espanol:
+LEEME.txt.
+
+RetroArch Forwarder PC builds a forwarder (CIA) on Windows: a HOME Menu
+icon that opens a game on your SD card straight in your installed
+RetroArch, with your usual settings, overrides and saves.
+
+OPENING IT
+- Double-click "RetroArch Forwarder PC.bat".
+- fwdgen-pc.exe, template.cia, FwdArt.cs and Lang.ps1 must be next to it.
+
+LANGUAGE / IDIOMA
+- The list next to the SD card switches between Espanol and English; the
+  window opens again in the chosen language, which is remembered.
+- The first time, the language of Windows is used.
+
+OLD 3DS / 2DS
+- The forwarders work on Old 3DS, 2DS, New 3DS and New 2DS: they use the
+  normal memory mode (64 MB) and nothing New 3DS only.
+- On an Old 3DS the emulators run slower: PlayStation and heavy GBA or
+  SNES games may not reach full speed. For GBA, gpsp is the fastest core.
+
+BEFORE STARTING
+- Put the 3DS SD card in the PC (or mount the 3DS over FTP as a drive).
+- The core must be on the SD card as a .3dsx, for example
+  sdmc:/retroarch/cores/pcsx_rearmed_libretro.3dsx
+  (it comes in RetroArch_3dsx.7z from the libretro buildbot; use the same
+  version as your RetroArch).
+- The game must be on the SD card: the forwarder opens it from there.
+
+USE
+1. Choose the SD card (found by itself when it has a "Nintendo 3DS"
+   folder).
+2. "Choose game...": .chd, .m3u, .cue, .pbp, etc.
+3. Search SteamGridDB and click the logo, background or icon you want.
+   Without an API key the libretro title screen is the background.
+   Check "Transparent banner" for the logo alone, no background: the
+   HOME Menu shows through (the icon always has a background).
+   "Sound": the sound when the icon is selected on the HOME Menu. It goes
+   by system: the one chosen with a PlayStation game is only used for
+   PlayStation games. Choose a WAV (3 seconds at most); "Play" plays it.
+   At first no system has a sound: the icon is silent (the template has 1
+   second of silence) until you choose one.
+   "Publisher": filled in with the platform of the game (PlayStation,
+   Game Boy, Super Nintendo...). You can change it before building.
+4. "Build CIA". It is saved straight to the "Output" folder (<SD>\cias\
+   by default), without asking. "Change..." picks another; it is
+   remembered. Next to "Output" you choose how CIAs are laid out:
+   - "By platform": each CIA goes to its subfolder: cias\GBA, cias\GB,
+     cias\GBC, cias\NES, cias\SNES, cias\PSX, cias\Atari (and cias\NDS in
+     DS Forwarder PC).
+   - "All together": all in one folder (for example cias\forwarders).
+5. On the 3DS: FBI > SD > cias > install the CIA.
+
+LIBRETRO BOX ART
+- "Icon: libretro box art": the icon is the box art of the game
+  (libretro's Named_Boxarts), whole, over a blurred copy of itself. An
+  icon of yours in icons\ still comes first.
+- "Banner: libretro box art": the banner is the box art instead of the
+  logo and background. With "Transparent banner" the box art stands alone.
+- libretro pictures come from its GitHub repositories
+  (thumbnails.libretro.com as the fallback). No account needed.
+
+SEVERAL GAMES AT ONCE
+- "Several games..." opens a list of every game in a folder of the SD
+  card (and its subfolders, if you check the box).
+- When there is a .m3u, only the .m3u shows, not its discs. When a game
+  has "(Disc 1)", "(Disc 2)"... and no .m3u, the .m3u is written when the
+  CIAs are built.
+- The .bin files of a .cue do not show, and when a game is there in two
+  formats (for example .chd and .cue) only the best one is checked.
+- Games that already have a forwarder show unchecked.
+- Each game takes its pictures from logos\, covers\ and icons\, and the
+  rest from the first SteamGridDB result; the background, if none, from
+  libretro. The transparent banner and the sounds of the main window are
+  used.
+- Double-clicking a game opens it in the main window to adjust it.
+- The CIAs go to the "Output" folder.
+
+REVIEW ONE BY ONE
+- In "Several games...", check the games and press "Review one by one".
+- Each game opens in the main window with its pictures already picked
+  (the same as "Build CIAs" would do), and you can change everything:
+  logo, background, icon, name, publisher, core.
+- "Build CIA and next" builds the CIA and opens the next game. "<" and ">"
+  go to the previous or next game without building; your choices for each
+  game are kept.
+- "Build the rest (auto)" builds all the ones left: those you reviewed
+  with your choices, the others with the automatic pick.
+- "X" leaves the list. So does choosing another game with "Choose game...".
+
+CARTRIDGE GAMES (GB, GBC, GBA, NES, SNES, ATARI 2600...)
+- When a game is chosen, the core is picked by its extension:
+  .gb/.gbc gambatte, .gba gpsp, .nes nestopia, .sfc/.smc snes9x2005_plus,
+  .a26 stella2014 (when missing, the next one on the SD card).
+- .zip files are looked into: a .zip with a .nes goes to nestopia.
+- .bin and .7z files do not tell their system: they use the core chosen
+  in the "Core" list. Check it before building the CIA.
+- In "Several games..." each game has its own core ("Core" column), so a
+  folder can mix systems.
+- The core must be on the SD card as a .3dsx (from RetroArch_3dsx.7z, the
+  same version as your RetroArch). The .cia cores of the CIA build do not
+  work.
+
+TITLE ID
+- The program checks the titles installed on the SD card and the
+  registry sdmc:/forwarders/registry.txt, kept on the SD card.
+- It never takes the ID of another installed title (your DS forwarders,
+  for example): when taken, it takes the next free one and tells you.
+- Building a game's CIA again keeps its ID and raises its version, so the
+  HOME Menu refreshes the icon when it is installed over the old one.
+
+LOCAL FILES (they come first)
+- logos\<game name>.png
+- covers\<game name>.png or .jpg   (background)
+- icons\<game name>.png
+
+API KEY
+- It is kept in settings.json, in this folder, as plain text.
+- The first time, the one of PS1 Forwarder Creator Plus is reused if it
+  is found in a nearby folder.
+
+When something fails, the details are in log.txt.
+
+
+DS FORWARDER PC (Nintendo DS games)
+===================================
+
+A separate window, in this same folder, to build DS forwarders
+(nds-bootstrap, YANBF's) with this tool's banner: SteamGridDB logo and
+background, transparent banner or libretro box art. The icon is the
+game's own, taken from the ROM the way YANBF does.
+
+OPENING IT
+- Double-click "DS Forwarder PC.bat".
+- It needs YANBF's "generator" folder (YANBF-Windows\generator): it uses
+  makerom.exe, data\forwarder.elf, data\build-cia.rsf and
+  data\dsboot.wav from there. It is looked for in nearby folders; if not
+  found, choose it with "Folder...".
+- The console needs the nds-bootstrap forwarder pack on the SD card and
+  YANBF's bootstrap.cia installed, as YANBF's own guide says.
+
+USE
+1. Choose the SD card and "Choose game...": a .nds on the SD card.
+2. The name is filled in with the ROM's title; the publisher with
+   "Nintendo DS". You can change both.
+3. Choose the logo and background on SteamGridDB, or local files, as in
+   RetroArch Forwarder PC.
+4. "Sound": the DS boot sound by default (YANBF's dsboot.wav). "Choose..."
+   uses another WAV, "DS" goes back to the boot sound, "None" removes it.
+5. "Build CIA". It is saved to the "Output" folder (<SD>\cias\ by
+   default), without asking. Install it with FBI.
+
+IDS: IT INSTALLS OVER YOUR YANBF FORWARDER
+- Each game keeps the ID it had in YANBF (ids_anteriores.txt in the YANBF
+  folder), so the new CIA replaces the old one without uninstalling.
+- A new game takes the next free ID after all those used (and id.txt),
+  skipping those already installed on the SD card, and is written to
+  ids_anteriores.txt and id.txt: YANBF's .bat files keep working.
+- The version starts at 2.0.0 and goes up with each CIA
+  (versions-ds.txt), so the HOME Menu refreshes the icon and banner.
+
+LOCAL PICTURES (they come before SteamGridDB)
+- logos\<name>.png and covers\<name>.png, as in RetroArch Forwarder PC.
+- Pictures in YANBF's banners\ folder are used too: as the logo when
+  they have transparent parts, as the background otherwise.
+
+SEVERAL GAMES
+- "Several games..." lists the .nds files of a folder of the SD card, all
+  checked (those with a forwarder too, to rebuild them).
+- Each game uses its local pictures and the rest from SteamGridDB; the
+  background, if none, from libretro.
+- "Review one by one" works as in RetroArch Forwarder PC: each game opens
+  with its pictures already picked so you can change anything.
+
+Error details are in log-ds.txt. The settings, in settings-ds.json (the
+API key is taken from settings.json the first time).

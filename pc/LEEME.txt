@@ -1,13 +1,29 @@
-RetroArch Forwarder PC
-======================
+RetroArch/DS Forwarder PC
+=========================
 
-Crea en Windows un forwarder (CIA): un icono en el menu HOME que
-abre un juego de tu SD directamente en tu RetroArch instalado, con tu
-configuracion, tus overrides y tus partidas de siempre.
+Dos ventanas en esta carpeta: RetroArch Forwarder PC (juegos de RetroArch)
+y DS Forwarder PC (juegos de Nintendo DS, mas abajo). English guide:
+README.txt.
+
+RetroArch Forwarder PC crea en Windows un forwarder (CIA): un icono en el
+menu HOME que abre un juego de tu SD directamente en tu RetroArch
+instalado, con tu configuracion, tus overrides y tus partidas de siempre.
 
 ABRIRLO
 - Doble clic en "RetroArch Forwarder PC.bat".
-- Junto a el deben estar fwdgen-pc.exe y template.cia.
+- Junto a el deben estar fwdgen-pc.exe, template.cia, FwdArt.cs y Lang.ps1.
+
+IDIOMA / LANGUAGE
+- La lista junto a la SD cambia entre Espanol e English; la ventana se
+  vuelve a abrir en el idioma elegido y se recuerda.
+- La primera vez se usa el idioma de Windows.
+
+OLD 3DS / 2DS
+- Los forwarders funcionan en Old 3DS, 2DS, New 3DS y New 2DS: usan el
+  modo de memoria normal (64 MB) y nada exclusivo de New 3DS.
+- En una Old 3DS los emuladores van mas lentos: PlayStation y los juegos
+  pesados de GBA o SNES pueden no ir a velocidad completa. Con GBA, gpsp
+  es el core mas rapido.
 
 ANTES DE EMPEZAR
 - Conecta la SD de la 3DS a la PC (o la 3DS por FTP montada como unidad).
@@ -31,7 +47,13 @@ USO
    (la plantilla trae 1 segundo de silencio) hasta que elijas uno.
    "Publisher": se llena solo con la plataforma del juego (PlayStation,
    Game Boy, Super Nintendo...). Puedes cambiarlo antes de crear el CIA.
-4. "Crear CIA". Por defecto se guarda en <SD>\cias\.
+4. "Crear CIA". Se guarda directo en la carpeta de "Salida" (por defecto
+   <SD>\cias\), sin preguntar. "Cambiar..." elige otra; se recuerda.
+   Junto a "Salida" eliges como se acomodan:
+   - "Por plataforma": cada CIA va a su subcarpeta: cias\GBA, cias\GB,
+     cias\GBC, cias\NES, cias\SNES, cias\PSX, cias\Atari (y cias\NDS en
+     DS Forwarder PC).
+   - "Todo junto": todos en la misma carpeta (por ejemplo cias\forwarders).
 5. En la 3DS: FBI > SD > cias > instala el CIA.
 
 PORTADAS DE LIBRETRO
@@ -55,7 +77,19 @@ VARIOS JUEGOS A LA VEZ
   del primer resultado de SteamGridDB; el fondo, si no hay, de libretro.
   Usa el banner transparente y el sonido elegidos en la ventana principal.
 - Doble clic en un juego lo abre en la ventana principal para ajustarlo.
-- Los CIAs quedan en <SD>\cias\.
+- Los CIAs quedan en la carpeta de "Salida".
+
+REVISAR UNO POR UNO
+- En "Varios juegos...", marca los juegos y dale a "Revisar uno por uno".
+- Cada juego se abre en la ventana principal con sus imagenes ya elegidas
+  en automatico (lo mismo que haria "Crear CIAs"), y puedes cambiar todo:
+  logo, fondo, icono, nombre, publisher, core.
+- "Crear CIA y siguiente" crea el CIA y abre el siguiente juego.
+  "<" y ">" van al anterior o al siguiente sin crear nada; lo que elegiste
+  en cada juego se conserva.
+- "Crear el resto (auto)" crea de una vez los que falten: los que ya
+  revisaste con lo que elegiste, los demas con la eleccion automatica.
+- "X" sale de la lista. Elegir otro juego con "Elegir juego..." tambien.
 
 JUEGOS DE CARTUCHO (GB, GBC, GBA, NES, SNES, ATARI 2600...)
 - Al elegir un juego, el core se elige solo segun la extension:
@@ -88,3 +122,57 @@ API KEY
   encuentra en una carpeta vecina.
 
 Si algo falla, el detalle queda en log.txt.
+
+
+DS FORWARDER PC (juegos de Nintendo DS)
+=======================================
+
+Una ventana aparte, en esta misma carpeta, para crear forwarders de DS
+(nds-bootstrap, los de YANBF) con el banner de esta herramienta: logo y
+fondo de SteamGridDB, banner transparente o portada de libretro. El icono
+es el original del juego, sacado de la ROM igual que lo hace YANBF.
+
+ABRIRLO
+- Doble clic en "DS Forwarder PC.bat".
+- Necesita la carpeta "generator" de YANBF (YANBF-Windows\generator): de
+  ahi usa makerom.exe, data\forwarder.elf, data\build-cia.rsf y
+  data\dsboot.wav. Se busca sola en las carpetas vecinas; si no, elige la
+  carpeta con "Carpeta...".
+- En la consola se necesita el paquete de forwarders de nds-bootstrap en la
+  SD y el bootstrap.cia de YANBF instalado, como indica la guia de YANBF.
+
+USO
+1. Elige la SD y "Elegir juego...": un .nds de la SD.
+2. El nombre se llena con el titulo de la ROM; el publisher, con
+   "Nintendo DS". Puedes cambiar los dos.
+3. Elige logo y fondo en SteamGridDB, o archivos locales, igual que en
+   RetroArch Forwarder PC.
+4. "Sonido": por defecto el de arranque del DS (dsboot.wav de YANBF).
+   "Elegir..." usa otro WAV, "DS" vuelve al de arranque, "Sin" lo quita.
+5. "Crear CIA". Se guarda en la carpeta de "Salida" (por defecto
+   <SD>\cias\), sin preguntar. Instalalo con FBI.
+
+IDS: SE INSTALA ENCIMA DE TU FORWARDER DE YANBF
+- Cada juego conserva el ID que tenia en YANBF (ids_anteriores.txt de la
+  carpeta de YANBF), asi el CIA nuevo reemplaza al viejo sin desinstalar.
+- Un juego nuevo toma el siguiente ID libre despues de todos los usados
+  (y de id.txt), saltando los que ya estan instalados en la SD, y se anota
+  en ids_anteriores.txt e id.txt: los .bat de YANBF siguen funcionando.
+- La version empieza en 2.0.0 y sube en cada CIA (versions-ds.txt), asi
+  el menu HOME refresca el icono y el banner.
+
+IMAGENES LOCALES (tienen prioridad sobre SteamGridDB)
+- logos\<nombre>.png y covers\<nombre>.png, como en RetroArch Forwarder PC.
+- Las imagenes de la carpeta banners\ de YANBF tambien se usan: si tienen
+  partes transparentes, como logo; si no, como fondo.
+
+VARIOS JUEGOS
+- "Varios juegos..." lista los .nds de una carpeta de la SD, todos
+  marcados (tambien los que ya tienen forwarder, para rehacerlos).
+- Cada juego usa sus imagenes locales y lo que falte de SteamGridDB; el
+  fondo, si no hay, de libretro.
+- "Revisar uno por uno" funciona igual que en RetroArch Forwarder PC: cada
+  juego se abre con sus imagenes ya elegidas para cambiar lo que quieras.
+
+El detalle de errores queda en log-ds.txt. La configuracion, en
+settings-ds.json (la API key se toma de settings.json la primera vez).

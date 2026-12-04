@@ -1,4 +1,4 @@
-# RetroArch Forwarder Generator for 3DS
+# RetroArch/DS Forwarder PC
 
 > Fork of [Fadgiras/RetroArchForwarder3DS](https://github.com/Fadgiras/RetroArchForwarder3DS).
 > The forwarders are prepared on Windows instead of on the console, with safe
@@ -6,13 +6,23 @@
 > and whole folders at once. The on-console generator (`fwdgen.3dsx`) was
 > removed; v1.0.0 is the last release that has it.
 
-Turns a ROM on your SD card into a HOME menu icon that launches it straight in
-**your installed RetroArch**, with your own settings, overrides and saves.
-The game stays on the SD card; the forwarder is a small CIA (about 700 KB)
-that only starts it.
+Turns a game on your SD card into a HOME menu icon that launches it
+straight away. Two Windows tools, in English or Spanish:
 
-**RetroArch Forwarder PC** prepares everything on the PC, each picture chosen
-by eye, and saves the finished CIA to the SD card, to be installed with FBI.
+- **RetroArch Forwarder PC**: games of any RetroArch core, launched in
+  **your installed RetroArch** with your own settings, overrides and saves.
+- **DS Forwarder PC**: Nintendo DS games, launched by nds-bootstrap through
+  [YANBF](https://github.com/YANBForwarder/YANBF)'s forwarder, with the same
+  banners. See [DS forwarders](#ds-forwarders).
+
+The game stays on the SD card; the forwarder is a small CIA that only starts
+it. Everything is prepared on the PC, each picture chosen by eye, and the
+finished CIA is saved to the SD card, to be installed with FBI.
+
+The forwarders work on every 3DS and 2DS, Old and New: they run in the
+regular 64 MB mode and ask for nothing New 3DS only. How fast a game runs is
+up to the emulator; on an Old 3DS, PlayStation and heavier GBA or SNES games
+may not reach full speed.
 
 ## Requirements
 
@@ -34,12 +44,18 @@ by eye, and saves the finished CIA to the SD card, to be installed with FBI.
 
 ## Usage
 
-The interface is in Spanish. Download `RetroArch-Forwarder-PC.zip` from the
+Download `RetroArch-DS-Forwarder-PC.zip` from the
 [releases](../../releases), unzip it anywhere and double-click
-`RetroArch Forwarder PC.bat`. The folder holds:
+`RetroArch Forwarder PC.bat`. The windows speak English or Spanish: the list
+next to the SD card switches, and the first run follows the language of
+Windows. The folder holds:
 
 - `RetroArch Forwarder PC.bat`, `RetroArchForwarderPC.ps1` and a short guide
-  (`LEEME.txt`, in Spanish), from `pc/`
+  (`README.txt` in English, `LEEME.txt` in Spanish), from `pc/`
+- `FwdArt.cs`, the image code both windows share, and `Lang.ps1`, their
+  English texts
+- `DS Forwarder PC.bat` and `DSForwarderPC.ps1`, see
+  [DS forwarders](#ds-forwarders)
 - `fwdgen-pc.exe`, see [Getting fwdgen-pc.exe](#getting-fwdgen-pcexe)
 - `template.cia`, from `template/`
 
@@ -120,7 +136,7 @@ SD card. Problems are logged to `log.txt`.
 sh pc/build.sh
 ```
 
-or take `RetroArch-Forwarder-PC.zip` from the releases, or the `fwdgen-pc`
+or take `RetroArch-DS-Forwarder-PC.zip` from the releases, or the `fwdgen-pc`
 artifact of the *build* workflow, which bundle it with the GUI, the guide and
 `template.cia`.
 
@@ -137,6 +153,38 @@ fwdgen-pc build --sd E: --template template.cia --rom "sdmc:/roms/psx/Game.chd" 
 `tid` prints the id the game would get; `build` refuses an id that belongs
 to another title, then records it in the registry.
 
+## DS forwarders
+
+**DS Forwarder PC** is a second window, in the same folder, for Nintendo DS
+games. The forwarder is [YANBF](https://github.com/YANBForwarder/YANBF)'s
+(nds-bootstrap): the CIA is built by YANBF's own `makerom.exe`,
+`forwarder.elf` and `build-cia.rsf`, taken from its `generator` folder. What
+changes is the banner and the SMDH, which `fwdgen-pc ds` writes:
+
+- the banner, the same as RetroArch Forwarder PC makes (SteamGridDB logo and
+  background, transparent, or the libretro box art), with YANBF's DS boot
+  sound by default;
+- the icon, taken from the ROM exactly as YANBF takes it: the DS icon, or the
+  first frame of the DSi animated one when its checksum holds, on white, scaled
+  to 48x48 with Pillow's bilinear filter. `host/test_ndsicon` checks it byte for
+  byte against YANBF's Python code.
+
+What it needs:
+
+- YANBF for Windows (`YANBF-Windows.zip` from its releases), unzipped
+  anywhere near this folder: DS Forwarder PC finds its `generator` folder,
+  or you point to it with *Folder...*. Nothing of YANBF is redistributed here.
+- On the console, what YANBF itself asks for: the nds-bootstrap forwarder
+  pack on the SD card and YANBF's `bootstrap.cia` installed. Widescreen and
+  the other per-game options are set in the forwarder's own menu, opened by
+  holding Y while the game starts.
+
+Each game keeps the unique id it had in YANBF (`ids_anteriores.txt`), so the
+new CIA installs over the old one. A new game takes the next index after all
+those used (and `id.txt`), skipping ids held by installed titles, and is
+written back to both files so YANBF's own scripts keep agreeing. Versions
+start at 2.0.0, above YANBF's 1.6.3, and go up with each build.
+
 ## How the forwarder launches the game
 
 **Not** through the APT deliver argument. RetroArch does receive it but never
@@ -150,6 +198,13 @@ arguments (`argv[0]` the core, `argv[1]` the ROM), then chainloads the Homebrew
 Launcher title `000400000D921E00`. Luma's loader recognises that title id and
 loads the `.3dsx` with those arguments — the 3dsx loader argv channel, which
 does work.
+
+Before that it points `sdmc:/retroarch/retroarch-salamander.cfg` at the same
+core (its `.cia` when installed, the `.3dsx` otherwise). RetroArch on 3DS is a
+static build: it ignores `-L` and learns which core it is only from that file,
+which holds the last core opened from RetroArch's own menu. Without this step a
+PlayStation game started after a session in Stella shows as
+"Game - Atari 2600" and lands in the history under the wrong core.
 
 ## How the CIA is built
 
@@ -242,9 +297,18 @@ needs [zig](https://ziglang.org) (`pip install ziglang`), which cross-compiles
 `fwdgen-pc.exe` for Windows from Linux, macOS or Windows. The GUI is a plain
 PowerShell script and needs no build.
 
-`template/template.cia` carries the forwarder itself (the code that calls
-`hb:ldr`). It was produced by Python tooling that is not part of this
-repository; `tools/grow_banner.py` enlarged its banner section to 512 KB.
+`template/template.cia` carries the forwarder itself, whose source is
+`stub/source/main.c`. After changing it, rebuild the template with
+
+```
+sh stub/build.sh
+```
+
+which needs devkitARM and libctru (`DEVKITPRO` set, for instance inside the
+`devkitpro/devkitarm` Docker image). It links the stub, writes its segments
+into the template's `.code` and exheader with `tools/inject_stub.py`, and
+reseals the CIA. The other sections stay where they are, so the code must fit
+in the room before the banner; `tools/grow_banner.py` gave the banner 512 KB.
 
 ## Tests
 
@@ -286,6 +350,8 @@ MIT, see [LICENSE](LICENSE).
 the public domain (or under MIT, at your option) — either way compatible.
 `source/cwav.c` follows the CWAV layout of
 [bannertool](https://github.com/Steveice10/bannertool) (MIT).
+`source/ndsicon.c` follows the icon extraction of YANBF's `bannergif.py`
+(MIT, by Pk11).
 
 ## Credits
 

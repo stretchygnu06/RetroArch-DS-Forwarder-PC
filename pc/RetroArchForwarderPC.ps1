@@ -30,12 +30,19 @@ $script:ApiBase  = 'https://www.steamgriddb.com/api/v2'
 $script:Thumbs   = 'http://thumbnails.libretro.com'
 $script:AppName  = 'RetroArch Forwarder PC'
 
-function Show-Error([string]$msg) { [void][System.Windows.Forms.MessageBox]::Show($msg, $script:AppName, 'OK', 'Error') }
+# Language of the window: Lang.ps1 (shared with the other window) turns the
+# Spanish texts into English. Without it everything stays in Spanish.
+$script:Lang = 'es'
+function T([string]$s) { $s }
+$script:LangFile = Join-Path $script:Root 'Lang.ps1'
+if (Test-Path -LiteralPath $script:LangFile) { . $script:LangFile }
+
+function Show-Error([string]$msg) { [void][System.Windows.Forms.MessageBox]::Show((T $msg), $script:AppName, 'OK', 'Error') }
 function Write-Log([string]$msg) {
     try { Add-Content -LiteralPath $script:LogFile -Value ("[{0:HH:mm:ss}] {1}" -f (Get-Date), $msg) -Encoding UTF8 } catch {}
 }
 
-foreach ($f in @($script:Cli, $script:Template)) {
+foreach ($f in @($script:Cli, $script:Template, (Join-Path $script:Root 'FwdArt.cs'))) {
     if (-not (Test-Path -LiteralPath $f)) { Show-Error "Falta $([IO.Path]::GetFileName($f)) junto a este programa."; exit 1 }
 }
 foreach ($d in @('logos', 'covers', 'icons', 'cache')) {
@@ -44,265 +51,13 @@ foreach ($d in @('logos', 'covers', 'icons', 'cache')) {
 }
 
 # ---------------------------------------------------------------- image helpers (C#)
+# The C# lives in FwdArt.cs, shared with DS Forwarder PC.
 if (-not ('FwdArt' -as [type])) {
-Add-Type -ReferencedAssemblies System.Drawing -TypeDefinition @'
-using System;
-using System.Drawing;
-using System.Drawing.Drawing2D;
-using System.Drawing.Imaging;
-using System.Runtime.InteropServices;
-
-public static class FwdArt
-{
-    static byte[] Get(Bitmap b)
-    {
-        BitmapData d = b.LockBits(new Rectangle(0, 0, b.Width, b.Height), ImageLockMode.ReadOnly, PixelFormat.Format32bppArgb);
-        byte[] a = new byte[d.Stride * b.Height];
-        Marshal.Copy(d.Scan0, a, 0, a.Length);
-        b.UnlockBits(d);
-        return a;
-    }
-
-    static void Put(Bitmap b, byte[] a)
-    {
-        BitmapData d = b.LockBits(new Rectangle(0, 0, b.Width, b.Height), ImageLockMode.WriteOnly, PixelFormat.Format32bppArgb);
-        Marshal.Copy(a, 0, d.Scan0, a.Length);
-        b.UnlockBits(d);
-    }
-
-    static Graphics Hq(Bitmap b)
-    {
-        Graphics g = Graphics.FromImage(b);
-        g.InterpolationMode = InterpolationMode.HighQualityBicubic;
-        g.PixelOffsetMode = PixelOffsetMode.HighQuality;
-        g.SmoothingMode = SmoothingMode.HighQuality;
-        g.CompositingQuality = CompositingQuality.HighQuality;
-        return g;
-    }
-
-    // Fills w x h, cropping the excess around the centre.
-    public static Bitmap Cover(Image src, int w, int h)
-    {
-        Bitmap b = new Bitmap(w, h, PixelFormat.Format32bppArgb);
-        using (Graphics g = Hq(b))
-        using (ImageAttributes ia = new ImageAttributes())
-        {
-            ia.SetWrapMode(WrapMode.TileFlipXY);
-            double s = Math.Max((double)w / src.Width, (double)h / src.Height);
-            int dw = (int)Math.Ceiling(src.Width * s), dh = (int)Math.Ceiling(src.Height * s);
-            g.Clear(Color.Black);
-            g.DrawImage(src, new Rectangle((w - dw) / 2, (h - dh) / 2, dw, dh), 0, 0, src.Width, src.Height, GraphicsUnit.Pixel, ia);
-        }
-        return b;
-    }
-
-    // Three box blur passes, then multiplies the colour by keep (0..1).
-    public static void BlurDarken(Bitmap b, int radius, double keep)
-    {
-        int w = b.Width, h = b.Height, x, y, c, k, pass;
-        byte[] a = Get(b);
-        byte[] t = new byte[a.Length];
-        for (pass = 0; pass < 3 && radius > 0; pass++)
-        {
-            for (y = 0; y < h; y++)
-                for (x = 0; x < w; x++)
-                    for (c = 0; c < 3; c++)
-                    {
-                        int sum = 0, n = 0;
-                        for (k = -radius; k <= radius; k++)
-                        {
-                            int xx = x + k;
-                            if (xx < 0 || xx >= w) continue;
-                            sum += a[(y * w + xx) * 4 + c]; n++;
-                        }
-                        t[(y * w + x) * 4 + c] = (byte)(sum / n);
-                    }
-            for (y = 0; y < h; y++)
-                for (x = 0; x < w; x++)
-                    for (c = 0; c < 3; c++)
-                    {
-                        int sum = 0, n = 0;
-                        for (k = -radius; k <= radius; k++)
-                        {
-                            int yy = y + k;
-                            if (yy < 0 || yy >= h) continue;
-                            sum += t[(yy * w + x) * 4 + c]; n++;
-                        }
-                        a[(y * w + x) * 4 + c] = (byte)(sum / n);
-                    }
-        }
-        for (int i = 0; i < a.Length; i += 4)
-        {
-            a[i] = (byte)(a[i] * keep); a[i + 1] = (byte)(a[i + 1] * keep); a[i + 2] = (byte)(a[i + 2] * keep);
-            a[i + 3] = 255;
-        }
-        Put(b, a);
-    }
-
-    public static Bitmap Gradient(int w, int h)
-    {
-        Bitmap b = new Bitmap(w, h, PixelFormat.Format32bppArgb);
-        using (Graphics g = Graphics.FromImage(b))
-        using (LinearGradientBrush br = new LinearGradientBrush(new Rectangle(0, 0, w, h),
-                   Color.FromArgb(48, 48, 60), Color.FromArgb(20, 20, 28), LinearGradientMode.Vertical))
-            g.FillRectangle(br, 0, 0, w, h);
-        return b;
-    }
-
-    // Drops the fully transparent margins around a logo.
-    public static Bitmap Trim(Image src)
-    {
-        Bitmap b = new Bitmap(src.Width, src.Height, PixelFormat.Format32bppArgb);
-        using (Graphics g = Graphics.FromImage(b)) g.DrawImage(src, 0, 0, src.Width, src.Height);
-        byte[] a = Get(b);
-        int w = b.Width, h = b.Height, minx = w, miny = h, maxx = -1, maxy = -1;
-        for (int y = 0; y < h; y++)
-            for (int x = 0; x < w; x++)
-                if (a[(y * w + x) * 4 + 3] > 8)
-                {
-                    if (x < minx) minx = x; if (x > maxx) maxx = x;
-                    if (y < miny) miny = y; if (y > maxy) maxy = y;
-                }
-        if (maxx < 0) return b;
-        Bitmap r = b.Clone(new Rectangle(minx, miny, maxx - minx + 1, maxy - miny + 1), PixelFormat.Format32bppArgb);
-        b.Dispose();
-        return r;
-    }
-
-    // Draws a logo inside the box, centred, aspect kept, with a soft shadow.
-    public static void DrawLogo(Bitmap dst, Image logo, int boxW, int boxH, bool shadow)
-    {
-        using (Bitmap t = Trim(logo))
-        {
-            double s = Math.Min((double)boxW / t.Width, (double)boxH / t.Height);
-            if (s > 2.0) s = 2.0;
-            int dw = Math.Max(1, (int)Math.Round(t.Width * s)), dh = Math.Max(1, (int)Math.Round(t.Height * s));
-            int ox = (dst.Width - dw) / 2, oy = (dst.Height - dh) / 2;
-            using (Bitmap fit = new Bitmap(dw, dh, PixelFormat.Format32bppArgb))
-            {
-                using (Graphics g = Hq(fit)) g.DrawImage(t, 0, 0, dw, dh);
-                using (Graphics g = Hq(dst))
-                {
-                    if (shadow)
-                    {
-                        Bitmap sh = Silhouette(fit, dst.Width, dst.Height, ox, oy + 1);
-                        g.DrawImage(sh, 0, 0);
-                        sh.Dispose();
-                    }
-                    g.DrawImage(fit, ox, oy, dw, dh);
-                }
-            }
-        }
-    }
-
-    static Bitmap Silhouette(Bitmap logo, int w, int h, int ox, int oy)
-    {
-        Bitmap b = new Bitmap(w, h, PixelFormat.Format32bppArgb);
-        byte[] src = Get(logo);
-        byte[] a = new byte[w * h * 4];
-        byte[] t = new byte[w * h];
-        byte[] al = new byte[w * h];
-        int lw = logo.Width, lh = logo.Height, x, y, k, r = 2;
-        for (y = 0; y < lh; y++)
-            for (x = 0; x < lw; x++)
-            {
-                int X = x + ox, Y = y + oy;
-                if (X < 0 || Y < 0 || X >= w || Y >= h) continue;
-                al[Y * w + X] = src[(y * lw + x) * 4 + 3];
-            }
-        for (int pass = 0; pass < 2; pass++)
-        {
-            for (y = 0; y < h; y++) for (x = 0; x < w; x++)
-            { int s = 0, n = 0; for (k = -r; k <= r; k++) { int xx = x + k; if (xx < 0 || xx >= w) continue; s += al[y * w + xx]; n++; } t[y * w + x] = (byte)(s / n); }
-            for (y = 0; y < h; y++) for (x = 0; x < w; x++)
-            { int s = 0, n = 0; for (k = -r; k <= r; k++) { int yy = y + k; if (yy < 0 || yy >= h) continue; s += t[yy * w + x]; n++; } al[y * w + x] = (byte)(s / n); }
-        }
-        for (int i = 0; i < w * h; i++) a[i * 4 + 3] = (byte)(al[i] * 0.8);
-        Put(b, a);
-        return b;
-    }
-
-    // Banner or icon: logo over the background (blurred, dimmed), or the
-    // background alone, filling the frame.
-    public static Bitmap Compose(Image bg, Image logo, int w, int h, int boxW, int boxH, int blur)
-    {
-        Bitmap b;
-        if (bg != null)
-        {
-            b = Cover(bg, w, h);
-            if (logo != null) BlurDarken(b, blur, 0.6);
-        }
-        else
-            b = Gradient(w, h);
-        if (logo != null) DrawLogo(b, logo, boxW, boxH, true);
-        return b;
-    }
-
-    // A dedicated icon fitted over the (blurred, dimmed) background.
-    public static Bitmap ComposeIcon(Image bg, Image icon)
-    {
-        Bitmap b = bg != null ? Cover(bg, 48, 48) : Gradient(48, 48);
-        if (bg != null) BlurDarken(b, 1, 0.6);
-        using (Graphics g = Hq(b))
-        {
-            double s = Math.Min(48.0 / icon.Width, 48.0 / icon.Height);
-            int dw = Math.Max(1, (int)Math.Round(icon.Width * s)), dh = Math.Max(1, (int)Math.Round(icon.Height * s));
-            g.DrawImage(icon, (48 - dw) / 2, (48 - dh) / 2, dw, dh);
-        }
-        return b;
-    }
-
-    // A picture whole (aspect kept) inside w x h, over a blurred, dimmed copy
-    // of itself filling the frame, or over transparency.
-    public static Bitmap FitOver(Image img, int w, int h, int margin, bool transparent)
-    {
-        Bitmap b;
-        if (transparent)
-        {
-            b = new Bitmap(w, h, PixelFormat.Format32bppArgb);
-            using (Graphics g = Graphics.FromImage(b)) g.Clear(Color.Transparent);
-        }
-        else
-        {
-            b = Cover(img, w, h);
-            BlurDarken(b, Math.Max(1, w / 64), 0.55);
-        }
-        double s = Math.Min((double)(w - 2 * margin) / img.Width, (double)(h - 2 * margin) / img.Height);
-        int dw = Math.Max(1, (int)Math.Round(img.Width * s)), dh = Math.Max(1, (int)Math.Round(img.Height * s));
-        using (Graphics g = Hq(b)) g.DrawImage(img, (w - dw) / 2, (h - dh) / 2, dw, dh);
-        return b;
-    }
-
-    // Only the logo, on a fully transparent banner: the HOME menu shows
-    // through around it.
-    public static Bitmap LogoOnly(Image logo, int w, int h, int boxW, int boxH)
-    {
-        Bitmap b = new Bitmap(w, h, PixelFormat.Format32bppArgb);
-        using (Graphics g = Graphics.FromImage(b)) g.Clear(Color.Transparent);
-        DrawLogo(b, logo, boxW, boxH, false);
-        return b;
-    }
-
-    public static void SaveAlpha(Bitmap b, string path)
-    {
-        b.Save(path, ImageFormat.Png);
-    }
-
-    // Icons store no alpha: save flattened, the way it will look.
-    public static void SaveOpaque(Bitmap b, string path)
-    {
-        using (Bitmap o = new Bitmap(b.Width, b.Height, PixelFormat.Format24bppRgb))
-        {
-            using (Graphics g = Graphics.FromImage(o)) { g.Clear(Color.Black); g.DrawImage(b, 0, 0, b.Width, b.Height); }
-            o.Save(path, ImageFormat.Png);
-        }
-    }
-}
-'@
+    Add-Type -ReferencedAssemblies System.Drawing -Path (Join-Path $script:Root 'FwdArt.cs')
 }
 
 # ---------------------------------------------------------------- settings
-$script:Cfg = @{ ApiKey = ''; AutoPick = $true; Sd = ''; Transparent = $false; CoverIcon = $false; CoverBanner = $false; Sounds = @{}; LastRomDir = ''; LastBatchDir = '' }
+$script:Cfg = @{ ApiKey = ''; AutoPick = $true; Sd = ''; Transparent = $false; CoverIcon = $false; CoverBanner = $false; Sounds = @{}; LastRomDir = ''; LastBatchDir = ''; OutDir = ''; OutMode = ''; Lang = '' }
 if (Test-Path -LiteralPath $script:Settings) {
     try {
         $j = Get-Content -LiteralPath $script:Settings -Raw | ConvertFrom-Json
@@ -317,6 +72,9 @@ if (Test-Path -LiteralPath $script:Settings) {
         }
         if ($j.LastRomDir)         { $script:Cfg.LastRomDir   = [string]$j.LastRomDir }
         if ($j.LastBatchDir)       { $script:Cfg.LastBatchDir = [string]$j.LastBatchDir }
+        if ($j.OutDir)             { $script:Cfg.OutDir       = [string]$j.OutDir }
+        if ($j.OutMode)            { $script:Cfg.OutMode      = [string]$j.OutMode }
+        if ($j.Lang)               { $script:Cfg.Lang         = [string]$j.Lang }
     } catch {}
 }
 # First run: reuse the key already saved by PS1 Forwarder Creator Plus, if it
@@ -353,6 +111,19 @@ function Set-RememberedDir([string]$sd, [string]$dir, [string]$key) {
     }
 }
 
+# Output: one subfolder per platform (cias\GBA, cias\NES...) or one folder for
+# all. Before this setting the folder was chosen per platform by hand, so a
+# folder left on one platform ("SD:\cias\SNES") goes back to its parent.
+# First run: Spanish on a Spanish Windows, English otherwise.
+if ($script:Cfg.Lang -ne 'es' -and $script:Cfg.Lang -ne 'en') {
+    $script:Cfg.Lang = $(if ((Get-UICulture).TwoLetterISOLanguageName -eq 'es') { 'es' } else { 'en' })
+}
+if (Test-Path -LiteralPath $script:LangFile) { $script:Lang = $script:Cfg.Lang }
+
+if (-not $script:Cfg.OutMode) {
+    $script:Cfg.OutMode = 'platform'
+    if ($script:Cfg.OutDir -match '^SD:\\cias\\(Atari|GB|GBC|GBA|NES|SNES|PSX|NDS)$') { $script:Cfg.OutDir = 'SD:\cias' }
+}
 function Save-Settings { $script:Cfg | ConvertTo-Json | Set-Content -LiteralPath $script:Settings -Encoding UTF8 }
 
 # ---------------------------------------------------------------- state
@@ -578,8 +349,8 @@ function Save-Remote([string]$url, [string]$kind, $id) {
 
 # ---------------------------------------------------------------- GUI
 $form = New-Object System.Windows.Forms.Form
-$form.Text = $script:AppName
-$form.ClientSize = New-Object System.Drawing.Size(900, 666)
+$form.Text = (T ($script:AppName))
+$form.ClientSize = New-Object System.Drawing.Size(900, 716)
 $form.StartPosition = 'CenterScreen'
 $form.FormBorderStyle = 'FixedSingle'
 $form.MaximizeBox = $false
@@ -593,17 +364,17 @@ function Add-Ctl($ctl, [int]$x, [int]$y, [int]$w, [int]$h) {
 }
 function New-Label([string]$text, [int]$x, [int]$y, [int]$w = 110) {
     $l = New-Object System.Windows.Forms.Label
-    $l.Text = $text; $l.TextAlign = 'MiddleLeft'
+    $l.Text = (T ($text)); $l.TextAlign = 'MiddleLeft'
     return (Add-Ctl $l $x $y $w 23)
 }
 function New-Button([string]$text, [int]$x, [int]$y, [int]$w, [int]$h = 27) {
     $b = New-Object System.Windows.Forms.Button
-    $b.Text = $text
+    $b.Text = (T ($text))
     return (Add-Ctl $b $x $y $w $h)
 }
 function New-TextBox([int]$x, [int]$y, [int]$w, [string]$text = '') {
     $t = New-Object System.Windows.Forms.TextBox
-    $t.Text = $text
+    $t.Text = (T ($text))
     return (Add-Ctl $t $x $y $w 23)
 }
 
@@ -623,31 +394,45 @@ $lblArt = New-Label '' 232 147 165
 $lblArt.Height = 44; $lblArt.Font = New-Object System.Drawing.Font('Segoe UI', 7); $lblArt.TextAlign = 'TopLeft'; $lblArt.ForeColor = [System.Drawing.Color]::DimGray
 
 $chkTrans = Add-Ctl (New-Object System.Windows.Forms.CheckBox) 232 192 170 23
-$chkTrans.Text = 'Banner transparente'
+$chkTrans.Text = (T ('Banner transparente'))
 $chkTrans.Checked = $script:Cfg.Transparent
 $tipTrans = New-Object System.Windows.Forms.ToolTip
-$tipTrans.SetToolTip($chkTrans, 'Solo el logo en el banner, sin fondo: se ve el fondo del menu HOME. El icono siempre lleva fondo (la 3DS no admite iconos transparentes).')
+$tipTrans.SetToolTip($chkTrans, (T ('Solo el logo en el banner, sin fondo: se ve el fondo del menu HOME. El icono siempre lleva fondo (la 3DS no admite iconos transparentes).')))
 
 $chkCoverIcon = Add-Ctl (New-Object System.Windows.Forms.CheckBox) 12 216 190 23
-$chkCoverIcon.Text = 'Icono: portada de libretro'
+$chkCoverIcon.Text = (T ('Icono: portada de libretro'))
 $chkCoverBanner = Add-Ctl (New-Object System.Windows.Forms.CheckBox) 206 216 194 23
-$chkCoverBanner.Text = 'Banner: portada de libretro'
+$chkCoverBanner.Text = (T ('Banner: portada de libretro'))
 $tipCover = New-Object System.Windows.Forms.ToolTip
-$tipCover.SetToolTip($chkCoverIcon, 'Usa la portada (Named_Boxarts) de libretro como icono, ajustada al cuadrado sobre ella misma difuminada. Un icono de la carpeta icons\ tiene prioridad.')
-$tipCover.SetToolTip($chkCoverBanner, 'Usa la portada de libretro como banner en lugar del logo y el fondo. Con "Banner transparente" queda la portada sola.')
+$tipCover.SetToolTip($chkCoverIcon, (T ('Usa la portada (Named_Boxarts) de libretro como icono, ajustada al cuadrado sobre ella misma difuminada. Un icono de la carpeta icons\ tiene prioridad.')))
+$tipCover.SetToolTip($chkCoverBanner, (T ('Usa la portada de libretro como banner en lugar del logo y el fondo. Con "Banner transparente" queda la portada sola.')))
 
 # --- left column: SD, game, core
 [void](New-Label 'SD:' 12 248 40)
 $cmbSd = Add-Ctl (New-Object System.Windows.Forms.ComboBox) 55 248 80 23
 $cmbSd.DropDownStyle = 'DropDownList'
 $btnSdRefresh = New-Button 'Actualizar' 140 247 75 25
-$lblSd = New-Label '' 220 248 178
+$lblSd = New-Label '' 220 248 100
 $lblSd.AutoEllipsis = $true
+$cmbLang = Add-Ctl (New-Object System.Windows.Forms.ComboBox) 324 248 74 23
+$cmbLang.DropDownStyle = 'DropDownList'
+[void]$cmbLang.Items.AddRange(@(('Espa' + [char]0xF1 + 'ol'), 'English'))
+$cmbLang.SelectedIndex = $(if ($script:Lang -eq 'en') { 1 } else { 0 })
+$cmbLang.Enabled = Test-Path -LiteralPath $script:LangFile
+# A new language takes effect by opening the window again.
+$cmbLang.Add_SelectedIndexChanged({
+    $new = @('es', 'en')[$cmbLang.SelectedIndex]
+    if ($new -eq $script:Lang) { return }
+    $script:Cfg.Lang = $new
+    Save-Settings
+    Start-Process -FilePath 'powershell.exe' -ArgumentList @('-NoProfile', '-STA', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden', '-File', ('"' + $PSCommandPath + '"'))
+    $form.Close()
+})
 
 $btnRom = New-Button 'Elegir juego...' 12 280 120
 $btnBatch = New-Button 'Varios juegos...' 136 280 120
 $tipBatch = New-Object System.Windows.Forms.ToolTip
-$tipBatch.SetToolTip($btnBatch, 'Crea los CIAs de todos los juegos de una carpeta de la SD, detectando los .m3u.')
+$tipBatch.SetToolTip($btnBatch, (T ('Crea los CIAs de todos los juegos de una carpeta de la SD, detectando los .m3u.')))
 $lblRom = New-Label 'Ningun juego seleccionado' 262 282 136
 $lblRom.AutoEllipsis = $true
 
@@ -661,7 +446,7 @@ $txtName.MaxLength = 64
 [void](New-Label 'Publisher:' 12 376 90)
 $txtPub = New-TextBox 105 376 290 'RetroArch'
 $tipPub = New-Object System.Windows.Forms.ToolTip
-$tipPub.SetToolTip($txtPub, 'Se llena solo con la plataforma del juego (PlayStation, Game Boy...). Puedes cambiarlo antes de crear el CIA.')
+$tipPub.SetToolTip($txtPub, (T ('Se llena solo con la plataforma del juego (PlayStation, Game Boy...). Puedes cambiarlo antes de crear el CIA.')))
 $txtPub.MaxLength = 64
 
 [void](New-Label 'Title ID:' 12 408 90)
@@ -678,58 +463,82 @@ $btnSound = New-Button 'Elegir...' 246 470 60 26
 $btnSoundPlay = New-Button 'Probar' 308 470 46 26
 $btnSoundClear = New-Button 'Quitar' 356 470 42 26
 $tipSound = New-Object System.Windows.Forms.ToolTip
-$tipSound.SetToolTip($btnSound, 'Sonido al seleccionar el icono en el menu HOME, para el sistema del juego elegido (WAV PCM, mono o estereo, maximo 3 segundos).')
+$tipSound.SetToolTip($btnSound, (T ('Sonido al seleccionar el icono en el menu HOME, para el sistema del juego elegido (WAV PCM, mono o estereo, maximo 3 segundos).')))
 
-$btnBuild = New-Button 'Crear CIA' 12 502 383 70
+[void](New-Label 'Salida:' 12 502 50)
+$lblOut = New-Label '' 64 502 150
+$lblOut.AutoEllipsis = $true
+$cmbOutMode = Add-Ctl (New-Object System.Windows.Forms.ComboBox) 218 502 100 23
+$cmbOutMode.DropDownStyle = 'DropDownList'
+[void]$cmbOutMode.Items.AddRange(@((T 'Por plataforma'), (T 'Todo junto')))
+$cmbOutMode.SelectedIndex = $(if ($script:Cfg.OutMode -eq 'single') { 1 } else { 0 })
+$btnOut = New-Button 'Cambiar...' 322 500 76 26
+$tipQ = New-Object System.Windows.Forms.ToolTip
+$tipQ.SetToolTip($btnOut, (T ('Carpeta donde se guardan los CIAs. Se recuerda (por defecto <SD>\cias).')))
+$tipQ.SetToolTip($cmbOutMode, (T ('Por plataforma: cada CIA va a una subcarpeta (GBA, NES, SNES, PSX, NDS...). Todo junto: todos en la misma carpeta.')))
+
+# The list of "Revisar uno por uno": hidden until it is in use.
+$btnQPrev = New-Button '<' 12 530 30 27
+$lblQueue = New-Label '' 46 532 152
+$btnQNext = New-Button '>' 200 530 30 27
+$btnQRest = New-Button 'Crear el resto (auto)' 234 530 134 27
+$btnQEnd  = New-Button 'X' 370 530 28 27
+$tipQ.SetToolTip($btnQPrev, (T ('Juego anterior de la lista (lo que elegiste se conserva).')))
+$tipQ.SetToolTip($btnQNext, (T ('Siguiente juego sin crear su CIA.')))
+$tipQ.SetToolTip($btnQRest, (T ('Crea los CIAs que faltan de la lista: los que ya revisaste con lo que elegiste, los demas con la eleccion automatica.')))
+$tipQ.SetToolTip($btnQEnd, (T ('Salir de la lista.')))
+foreach ($c in @($btnQPrev, $lblQueue, $btnQNext, $btnQRest, $btnQEnd)) { $c.Visible = $false }
+
+$btnBuild = New-Button 'Crear CIA' 12 564 383 62
 $btnBuild.Font = New-Object System.Drawing.Font('Segoe UI', 12, [System.Drawing.FontStyle]::Bold)
-$progress = Add-Ctl (New-Object System.Windows.Forms.ProgressBar) 12 586 383 18
+$progress = Add-Ctl (New-Object System.Windows.Forms.ProgressBar) 12 632 383 18
 $progress.Maximum = 4
-$lblStatus = New-Label 'Listo.' 12 606 383
+$lblStatus = New-Label 'Listo.' 12 652 383
 $lblStatus.Height = 46; $lblStatus.TextAlign = 'TopLeft'
 
 # --- right column: SteamGridDB
-$grp = Add-Ctl (New-Object System.Windows.Forms.GroupBox) 410 6 478 652
-$grp.Text = 'SteamGridDB'
+$grp = Add-Ctl (New-Object System.Windows.Forms.GroupBox) 410 6 478 702
+$grp.Text = (T ('SteamGridDB'))
 function Add-G($ctl, [int]$x, [int]$y, [int]$w, [int]$h) {
     $ctl.Location = New-Object System.Drawing.Point($x, $y)
     $ctl.Size = New-Object System.Drawing.Size($w, $h)
     $grp.Controls.Add($ctl)
     return $ctl
 }
-$l1 = New-Object System.Windows.Forms.Label; $l1.Text = 'API key:'; $l1.TextAlign = 'MiddleLeft'
+$l1 = New-Object System.Windows.Forms.Label; $l1.Text = (T ('API key:')); $l1.TextAlign = 'MiddleLeft'
 [void](Add-G $l1 10 22 60 23)
 $txtKey = Add-G (New-Object System.Windows.Forms.TextBox) 72 22 300 23
 $txtKey.UseSystemPasswordChar = $true
 $txtKey.Text = $script:Cfg.ApiKey
 $btnKey = Add-G (New-Object System.Windows.Forms.Button) 378 21 90 25
-$btnKey.Text = 'Guardar'
+$btnKey.Text = (T ('Guardar'))
 $lnk = Add-G (New-Object System.Windows.Forms.LinkLabel) 10 48 458 20
-$lnk.Text = 'Consigue tu API key en steamgriddb.com/profile/preferences/api'
+$lnk.Text = (T ('Consigue tu API key en steamgriddb.com/profile/preferences/api'))
 $lnk.Add_LinkClicked({ Start-Process 'https://www.steamgriddb.com/profile/preferences/api' })
 
 $txtSearch = Add-G (New-Object System.Windows.Forms.TextBox) 10 74 362 23
 $btnSearch = Add-G (New-Object System.Windows.Forms.Button) 378 73 90 25
-$btnSearch.Text = 'Buscar'
+$btnSearch.Text = (T ('Buscar'))
 $cmbGames = Add-G (New-Object System.Windows.Forms.ComboBox) 10 104 458 23
 $cmbGames.DropDownStyle = 'DropDownList'
 $chkAuto = Add-G (New-Object System.Windows.Forms.CheckBox) 10 132 458 22
-$chkAuto.Text = 'Elegir automaticamente el primer logo, fondo e icono al elegir juego'
+$chkAuto.Text = (T ('Elegir automaticamente el primer logo, fondo e icono al elegir juego'))
 $chkAuto.Checked = $script:Cfg.AutoPick
 
-$tabs = Add-G (New-Object System.Windows.Forms.TabControl) 10 160 458 482
+$tabs = Add-G (New-Object System.Windows.Forms.TabControl) 10 160 458 532
 function New-Tab([string]$title) {
     $tp = New-Object System.Windows.Forms.TabPage
-    $tp.Text = $title
+    $tp.Text = (T ($title))
     $fl = New-Object System.Windows.Forms.FlowLayoutPanel
     $fl.Dock = 'Fill'; $fl.AutoScroll = $true
     $tp.Controls.Add($fl)
     $tabs.TabPages.Add($tp)
     return $fl
 }
-$flLogos  = New-Tab 'Logos'
-$flHeroes = New-Tab 'Fondos (Heroes)'
-$flGrids  = New-Tab 'Portadas (Grids)'
-$flIcons  = New-Tab 'Iconos'
+$flLogos  = New-Tab (T 'Logos')
+$flHeroes = New-Tab (T 'Fondos (Heroes)')
+$flGrids  = New-Tab (T 'Portadas (Grids)')
+$flIcons  = New-Tab (T 'Iconos')
 
 # ---------------------------------------------------------------- GUI logic
 # The system of the game in the main window, or of the chosen core.
@@ -765,6 +574,25 @@ $script:PlatformNames = @{
     'Bandai - WonderSwan Color' = 'WonderSwan Color'
     'Coleco - ColecoVision' = 'ColecoVision'
 }
+# The folder of a platform in "Por plataforma": short names, as the folders
+# under cias\ were already named by hand.
+$script:PlatformFolders = @{
+    'Sony - PlayStation' = 'PSX'; 'Nintendo - Nintendo Entertainment System' = 'NES'
+    'Nintendo - Family Computer Disk System' = 'FDS'; 'Nintendo - Super Nintendo Entertainment System' = 'SNES'
+    'Nintendo - Game Boy' = 'GB'; 'Nintendo - Game Boy Color' = 'GBC'; 'Nintendo - Game Boy Advance' = 'GBA'
+    'Nintendo - Virtual Boy' = 'VB'; 'Atari - 2600' = 'Atari'; 'Atari - Lynx' = 'Lynx'
+    'Sega - Mega Drive - Genesis' = 'Genesis'; 'Sega - 32X' = '32X'; 'Sega - Master System - Mark III' = 'SMS'
+    'Sega - Game Gear' = 'GG'; 'NEC - PC Engine - TurboGrafx 16' = 'PCE'; 'SNK - Neo Geo Pocket' = 'NGP'
+    'SNK - Neo Geo Pocket Color' = 'NGPC'; 'Bandai - WonderSwan' = 'WS'; 'Bandai - WonderSwan Color' = 'WSC'
+    'Coleco - ColecoVision' = 'Coleco'
+}
+function Get-PlatformFolder([string]$romFile, [string]$core) {
+    $sys = Get-ThumbSystem $romFile $core
+    if ($sys -and $script:PlatformFolders.ContainsKey($sys)) { return $script:PlatformFolders[$sys] }
+    if (-not $sys -and $core -match '/3ds/') { return 'Homebrew' }
+    return ((Get-PlatformName $sys) -replace '[\\/:*?"<>|]', '').Trim()
+}
+
 function Get-PlatformName([string]$sys) {
     if ($sys -and $script:PlatformNames.ContainsKey($sys)) { return $script:PlatformNames[$sys] }
     if ($sys) { return (Get-ShortSystem $sys) }
@@ -784,23 +612,49 @@ function Update-Sound {
     $p = Get-SoundFor $sys
     $short = Get-ShortSystem $sys
     if ($p) {
-        $lblSound.Text = "${short}: $([IO.Path]::GetFileName($p))"; $lblSound.ForeColor = [System.Drawing.SystemColors]::ControlText
+        $lblSound.Text = (T ("${short}: $([IO.Path]::GetFileName($p))")); $lblSound.ForeColor = [System.Drawing.SystemColors]::ControlText
         $btnSoundPlay.Enabled = $true; $btnSoundClear.Enabled = $true
     } else {
-        $lblSound.Text = "${short}: sin sonido"; $lblSound.ForeColor = [System.Drawing.Color]::DimGray
+        $lblSound.Text = (T ("${short}: sin sonido")); $lblSound.ForeColor = [System.Drawing.Color]::DimGray
         $btnSoundPlay.Enabled = $false; $btnSoundClear.Enabled = $false
     }
     $btnSound.Enabled = [bool]$sys
-    $tipSoundLbl.SetToolTip($lblSound, $(if ($p) { $p } else { 'Sin sonido para este sistema: el icono no suena al seleccionarlo (la plantilla trae 1 segundo de silencio).' }))
+    $tipSoundLbl.SetToolTip($lblSound, (T ($(if ($p) { $p } else { 'Sin sonido para este sistema: el icono no suena al seleccionarlo (la plantilla trae 1 segundo de silencio).' }))))
 }
 
 function Set-Status([string]$t, [int]$step = -1) {
-    $lblStatus.Text = $t
+    $lblStatus.Text = (T ($t))
     if ($step -ge 0) { $progress.Value = [Math]::Min($step, $progress.Maximum) }
     [System.Windows.Forms.Application]::DoEvents()
 }
 
 function Get-SdRoot { if ($cmbSd.SelectedItem) { return [string]$cmbSd.SelectedItem }; return $null }   # "E:"
+
+# The output folder. One on the SD card is kept as "SD:\cias", so it follows
+# the card when Windows gives it another letter. <SD>\cias by default.
+function Get-OutDir {
+    $sd = Get-SdRoot
+    $o = $script:Cfg.OutDir
+    if ($o -and $o.StartsWith('SD:')) { if ($sd) { return $sd + $o.Substring(3) }; return $null }
+    if ($o -and (Test-Path -LiteralPath $o -PathType Container)) { return $o }
+    if ($sd) { return "$sd\cias" }
+    return $null
+}
+function Update-OutDir {
+    $d = Get-OutDir
+    $lblOut.Text = (T ($(if (-not $d) { '(conecta la SD)' } elseif ($script:Cfg.OutMode -eq 'platform') { "$d\<plataforma>" } else { $d })))
+    $tipQ.SetToolTip($lblOut, (T ($lblOut.Text)))
+}
+# Where the CIA of a game goes: the output folder, named after the game.
+function Get-OutFile([string]$name, [string]$platform = '') {
+    $dir = Get-OutDir
+    if (-not $dir) { throw 'No hay carpeta de salida: conecta la SD o elige una con "Cambiar...".' }
+    if ($script:Cfg.OutMode -eq 'platform' -and $platform) { $dir = Join-Path $dir $platform }
+    if (-not (Test-Path -LiteralPath $dir)) { [void](New-Item -ItemType Directory -Path $dir) }
+    $file = ($name -replace '[\\/:*?"<>|]', '').Trim()
+    if (-not $file) { $file = 'forwarder' }
+    return (Join-Path $dir ($file + '.cia'))
+}
 
 function Refresh-Sd {
     $prev = Get-SdRoot
@@ -814,7 +668,7 @@ function Refresh-Sd {
         } catch {}
     }
     if ($cmbSd.Items.Count -eq 0) {
-        $lblSd.Text = 'No encuentro una SD de 3DS'; $lblSd.ForeColor = [System.Drawing.Color]::DarkRed
+        $lblSd.Text = (T ('No encuentro una SD de 3DS')); $lblSd.ForeColor = [System.Drawing.Color]::DarkRed
         $cmbCore.Items.Clear()
         return
     }
@@ -834,27 +688,27 @@ function Refresh-Cores {
         }
     }
     if ($cmbCore.Items.Count -eq 0) {
-        $lblSd.Text = 'Falta el core .3dsx en la SD'; $lblSd.ForeColor = [System.Drawing.Color]::DarkOrange
+        $lblSd.Text = (T ('Falta el core .3dsx en la SD')); $lblSd.ForeColor = [System.Drawing.Color]::DarkOrange
         return
     }
     $pcsx = @($cmbCore.Items | Where-Object { $_ -like '*pcsx_rearmed_libretro.3dsx' })
     $cmbCore.SelectedItem = $(if ($pcsx) { $pcsx[0] } else { $cmbCore.Items[0] })
-    $lblSd.Text = "$($cmbCore.Items.Count) core(s) .3dsx"; $lblSd.ForeColor = [System.Drawing.Color]::Green
+    $lblSd.Text = (T ("$($cmbCore.Items.Count) core(s) .3dsx")); $lblSd.ForeColor = [System.Drawing.Color]::Green
 }
 
 function Update-Tid {
     $script:Tid = $null
-    $lblTid.Text = '-'; $lblTidInfo.Text = ''
+    $lblTid.Text = (T ('-')); $lblTidInfo.Text = (T (''))
     $sd = Get-SdRoot
     if (-not $sd -or -not $script:SdRom) { return }
     $r = Invoke-Cli ("tid --sd {0} --rom {1}" -f (Q $sd), (Q $script:SdRom))
-    if ($r.ERROR) { $lblTidInfo.Text = "Error: $($r.ERROR)"; $lblTidInfo.ForeColor = [System.Drawing.Color]::DarkRed; return }
+    if ($r.ERROR) { $lblTidInfo.Text = (T ("Error: $($r.ERROR)")); $lblTidInfo.ForeColor = [System.Drawing.Color]::DarkRed; return }
     $script:Tid = $r.TID
-    $lblTid.Text = $r.TID
+    $lblTid.Text = (T ($r.TID))
     switch ($r.STATUS) {
-        'update' { $lblTidInfo.Text = 'Este juego ya tiene forwarder: el CIA lo actualiza.'; $lblTidInfo.ForeColor = [System.Drawing.Color]::RoyalBlue }
-        'moved'  { $lblTidInfo.Text = "El ID $($r.PREFERRED) ya lo usa otro titulo instalado, se usa uno libre."; $lblTidInfo.ForeColor = [System.Drawing.Color]::DarkOrange }
-        default  { $lblTidInfo.Text = "ID libre. $($r.INSTALLED) titulos revisados en la SD."; $lblTidInfo.ForeColor = [System.Drawing.Color]::Green }
+        'update' { $lblTidInfo.Text = (T ('Este juego ya tiene forwarder: el CIA lo actualiza.')); $lblTidInfo.ForeColor = [System.Drawing.Color]::RoyalBlue }
+        'moved'  { $lblTidInfo.Text = (T ("El ID $($r.PREFERRED) ya lo usa otro titulo instalado, se usa uno libre.")); $lblTidInfo.ForeColor = [System.Drawing.Color]::DarkOrange }
+        default  { $lblTidInfo.Text = (T ("ID libre. $($r.INSTALLED) titulos revisados en la SD.")); $lblTidInfo.ForeColor = [System.Drawing.Color]::Green }
     }
 }
 
@@ -917,7 +771,7 @@ function Update-Preview {
     if ($chkCoverBanner.Checked -and $script:Cover) { $t[0] = 'Banner: portada de libretro' }
     if (($chkCoverIcon.Checked -or $chkCoverBanner.Checked) -and $script:Rom -and -not $script:Cover) { $t += 'Portada de libretro: no encontrada' }
     if (-not $picBanner.Image) { $t += 'Sin imagenes: se usa la de la plantilla.' }
-    $lblArt.Text = $t -join "`n"
+    $lblArt.Text = (T ($t -join "`n"))
 }
 
 function Clear-Thumbs {
@@ -936,7 +790,7 @@ function Add-Thumb($fl, $item, [string]$kind, [int]$w, [int]$h) {
     $pb.BackColor = [System.Drawing.Color]::FromArgb(40, 40, 40)
     $pb.Tag = @{ Url = [string]$item.url; Id = $item.id; Kind = $kind }
     $tip = New-Object System.Windows.Forms.ToolTip
-    $tip.SetToolTip($pb, ("{0}x{1}  {2}" -f $item.width, $item.height, $item.style))
+    $tip.SetToolTip($pb, (T (("{0}x{1}  {2}" -f $item.width, $item.height, $item.style))))
     $pb.Add_Click({ param($s, $e) Select-Remote $s.Tag })
     $fl.Controls.Add($pb)
     try { $pb.LoadAsync([string]$item.thumb) } catch {}
@@ -1035,7 +889,7 @@ $btnSdRefresh.Add_Click({ Refresh-Sd })
 $cmbCore.Add_SelectedIndexChanged({ Update-Sound; $txtPub.Text = Get-PlatformName (Get-CurrentSystem) })
 $btnSound.Add_Click({
     $d = New-Object System.Windows.Forms.OpenFileDialog
-    $d.Filter = 'Sonido WAV (*.wav)|*.wav'
+    $d.Filter = (T ('Sonido WAV (*.wav)|*.wav'))
     $sys = Get-CurrentSystem
     if (-not $sys) { return }
     $cur = Get-SoundFor $sys
@@ -1050,9 +904,10 @@ $btnSoundPlay.Add_Click({
 })
 $cmbSd.Add_SelectedIndexChanged({
     $script:Cfg.Sd = Get-SdRoot; Save-Settings
+    Update-OutDir
     Refresh-Cores
     if ($script:Rom -and -not $script:Rom.StartsWith((Get-SdRoot) + '\', [StringComparison]::OrdinalIgnoreCase)) {
-        $script:Rom = $null; $script:SdRom = $null; $lblRom.Text = 'Ningun juego seleccionado'
+        $script:Rom = $null; $script:SdRom = $null; $lblRom.Text = (T ('Ningun juego seleccionado'))
     }
     Update-Tid
 })
@@ -1060,17 +915,17 @@ $cmbSd.Add_SelectedIndexChanged({
 $imgFilter = 'Imagenes (*.png;*.jpg;*.jpeg;*.bmp;*.gif)|*.png;*.jpg;*.jpeg;*.bmp;*.gif'
 $btnLogoLocal.Add_Click({
     $d = New-Object System.Windows.Forms.OpenFileDialog
-    $d.Filter = $imgFilter; $d.InitialDirectory = Join-Path $script:Root 'logos'
+    $d.Filter = (T ($imgFilter)); $d.InitialDirectory = Join-Path $script:Root 'logos'
     if ($d.ShowDialog() -eq 'OK') { $script:Logo = $d.FileName; $script:LogoIsLocal = $true; Update-Preview }
 })
 $btnBgLocal.Add_Click({
     $d = New-Object System.Windows.Forms.OpenFileDialog
-    $d.Filter = $imgFilter; $d.InitialDirectory = Join-Path $script:Root 'covers'
+    $d.Filter = (T ($imgFilter)); $d.InitialDirectory = Join-Path $script:Root 'covers'
     if ($d.ShowDialog() -eq 'OK') { $script:Bg = $d.FileName; $script:BgIsLocal = $true; Update-Preview }
 })
 $btnIconLocal.Add_Click({
     $d = New-Object System.Windows.Forms.OpenFileDialog
-    $d.Filter = $imgFilter; $d.InitialDirectory = Join-Path $script:Root 'icons'
+    $d.Filter = (T ($imgFilter)); $d.InitialDirectory = Join-Path $script:Root 'icons'
     if ($d.ShowDialog() -eq 'OK') { $script:IconImg = $d.FileName; $script:IconIsLocal = $true; Update-Preview }
 })
 $btnLogoClear.Add_Click({ $script:Logo = $null; $script:LogoIsLocal = $false; Update-Preview })
@@ -1093,7 +948,7 @@ function Load-Game([string]$file) {
     $script:Rom = $file
     $script:GameName = [IO.Path]::GetFileNameWithoutExtension($file)
     $clean = Get-CleanName $script:GameName
-    $lblRom.Text = [IO.Path]::GetFileName($file)
+    $lblRom.Text = (T ([IO.Path]::GetFileName($file)))
     $txtName.Text = $clean
     $core = Find-Core $file
     if ($core) { $cmbCore.SelectedItem = $core }
@@ -1130,10 +985,11 @@ function Load-Game([string]$file) {
 }
 
 $btnRom.Add_Click({
+    Stop-Queue
     $sd = Get-SdRoot
     if (-not $sd) { Show-Error 'Primero conecta la SD de tu 3DS y dale a Actualizar.'; return }
     $d = New-Object System.Windows.Forms.OpenFileDialog
-    $d.Filter = $romFilter
+    $d.Filter = (T ($romFilter))
     $d.InitialDirectory = Get-RememberedDir $sd $script:Cfg.LastRomDir
     $d.RestoreDirectory = $true
     if ($d.ShowDialog() -ne 'OK') { return }
@@ -1173,32 +1029,31 @@ function Invoke-Build([string]$sdRom, [string]$name, [string]$bg, [string]$logo,
 
 $btnBuild.Add_Click({
     $sd = Get-SdRoot
-    if (-not $script:SdRom) { [void][System.Windows.Forms.MessageBox]::Show('Primero elige un juego de la SD.'); return }
+    if (-not $script:SdRom) { [void][System.Windows.Forms.MessageBox]::Show((T ('Primero elige un juego de la SD.'))); return }
     if (-not $cmbCore.SelectedItem) { Show-Error "No hay ningun core .3dsx en la SD.`nCopia pcsx_rearmed_libretro.3dsx (de RetroArch_3dsx.7z) a $sd\retroarch\cores\"; return }
     if (-not $script:Tid) { Update-Tid; if (-not $script:Tid) { Show-Error 'No se pudo elegir un Title ID. Revisa que la SD sea la de tu 3DS.'; return } }
     $name = ($txtName.Text -replace '"', '').Trim()
     if (-not $name) { Show-Error 'Escribe un nombre para el juego.'; return }
 
-    $ciaDir = "$sd\cias"
-    if (-not (Test-Path -LiteralPath $ciaDir)) { [void](New-Item -ItemType Directory -Path $ciaDir) }
-    $d = New-Object System.Windows.Forms.SaveFileDialog
-    $d.Filter = 'Archivos CIA (*.cia)|*.cia'
-    $d.FileName = ($name -replace '[\\/:*?"<>|]', '') + '.cia'
-    $d.InitialDirectory = $ciaDir
-    if ($d.ShowDialog() -ne 'OK') { return }
-
     $form.Cursor = [System.Windows.Forms.Cursors]::WaitCursor
     $btnBuild.Enabled = $false
+    $next = $false
     try {
+        $out = Get-OutFile $name (Get-PlatformFolder $script:Rom ([string]$cmbCore.SelectedItem))
         Set-Status 'Revisando el Title ID...' 1
         Update-Tid
         if (-not $script:Tid) { throw 'No se pudo elegir un Title ID.' }
 
         Set-Status 'Creando banner, icono y CIA...' 2
-        $r = Invoke-Build $script:SdRom $name $script:Bg $script:Logo $script:IconImg ([bool]$chkTrans.Checked) $d.FileName
+        $r = Invoke-Build $script:SdRom $name $script:Bg $script:Logo $script:IconImg ([bool]$chkTrans.Checked) $out
         Update-Tid
-        Set-Status ("CIA creado: {0}  (Title ID {1}, version {2})" -f [IO.Path]::GetFileName($d.FileName), $r.Tid, $r.Version) 4
-        [void][System.Windows.Forms.MessageBox]::Show("CIA creado:`n$($d.FileName)`n`nInstalalo en la 3DS con FBI (SD > cias).", 'Listo')
+        Set-Status ("CIA creado: {0}  (Title ID {1}, version {2})" -f $out, $r.Tid, $r.Version) 4
+        if (In-Queue) {
+            $script:Queue[$script:QIndex].Built = $true
+            $next = $true
+        } else {
+            [void][System.Windows.Forms.MessageBox]::Show((T ("CIA creado:`n$out`n`nInstalalo en la 3DS con FBI.")), (T ('Listo')))
+        }
     } catch {
         Write-Log "ERROR: $($_.Exception.Message)"
         Set-Status 'Error.' 0
@@ -1207,6 +1062,176 @@ $btnBuild.Add_Click({
         $btnBuild.Enabled = $true
         $form.Cursor = [System.Windows.Forms.Cursors]::Default
     }
+    if ($next) {
+        $n = Find-NextPending $script:QIndex
+        if ($n -ge 0) { Show-QueueItem $n }
+        else {
+            Update-QueueUi
+            [void][System.Windows.Forms.MessageBox]::Show((T ("Listo: ya estan todos los CIAs de la lista en`n$(Get-OutDir)`n`nInstalalos en la 3DS con FBI.")), (T ('Lista terminada')))
+        }
+    }
+})
+
+# ---------------------------------------------------------------- one by one
+# "Revisar uno por uno": the games of the list open here one after another,
+# each with its pictures picked automatically, for any change before its CIA.
+# What was chosen for a game is kept when moving back and forth.
+$script:Queue = @(); $script:QIndex = -1
+
+function In-Queue { return [bool](@($script:Queue).Count -gt 0 -and $script:QIndex -ge 0) }
+
+function Save-Picks {
+    if (-not (In-Queue)) { return }
+    $script:Queue[$script:QIndex].Picks = @{
+        Logo = $script:Logo; Bg = $script:Bg; Icon = $script:IconImg
+        LogoIsLocal = $script:LogoIsLocal; BgIsLocal = $script:BgIsLocal; IconIsLocal = $script:IconIsLocal
+        Name = $txtName.Text; Pub = $txtPub.Text; Core = [string]$cmbCore.SelectedItem
+    }
+}
+
+function Restore-Picks($p) {
+    $script:Logo = $p.Logo; $script:Bg = $p.Bg; $script:IconImg = $p.Icon
+    $script:LogoIsLocal = $p.LogoIsLocal; $script:BgIsLocal = $p.BgIsLocal; $script:IconIsLocal = $p.IconIsLocal
+    if ($p.Core -and $cmbCore.Items.Contains($p.Core)) { $cmbCore.SelectedItem = $p.Core }
+    $txtName.Text = $p.Name; $txtPub.Text = $p.Pub
+    Update-Sound
+    Update-Preview
+}
+
+function Update-QueueUi {
+    $on = In-Queue
+    foreach ($c in @($btnQPrev, $lblQueue, $btnQNext, $btnQRest, $btnQEnd)) { $c.Visible = $on }
+    if (-not $on) { $btnBuild.Text = (T ('Crear CIA')); return }
+    $n = @($script:Queue).Count
+    $done = @($script:Queue | Where-Object { $_.Built }).Count
+    $lblQueue.Text = (T ("Juego $($script:QIndex + 1) de $n ($done hechos)"))
+    $btnQPrev.Enabled = $script:QIndex -gt 0
+    $btnQNext.Enabled = $script:QIndex -lt $n - 1
+    $btnQRest.Enabled = $done -lt $n
+    $btnBuild.Text = (T ($(if ($script:Queue[$script:QIndex].Built) { 'Crear CIA otra vez' } elseif ((Find-NextPending $script:QIndex) -ge 0) { 'Crear CIA y siguiente' } else { 'Crear CIA' })))
+}
+
+# The next game of the list without a CIA after $from, then from the start.
+function Find-NextPending([int]$from) {
+    $n = @($script:Queue).Count
+    for ($k = 1; $k -lt $n; $k++) {
+        $i = ($from + $k) % $n
+        if (-not $script:Queue[$i].Built) { return $i }
+    }
+    return -1
+}
+
+function Show-QueueItem([int]$i) {
+    Save-Picks
+    $script:QIndex = $i
+    $q = $script:Queue[$i]
+    Load-Game $q.File
+    if ($q.Picks) { Restore-Picks $q.Picks }
+    elseif ($q.Core -and $cmbCore.Items.Contains($q.Core)) { $cmbCore.SelectedItem = $q.Core }
+    Update-QueueUi
+}
+
+function Stop-Queue {
+    $script:Queue = @(); $script:QIndex = -1
+    Update-QueueUi
+}
+
+# Pictures picked automatically for one game, as the batch does: local files,
+# the libretro cover, the first SteamGridDB results, the libretro title screen.
+function Get-AutoArt([string]$file, [string]$core, [bool]$useSgdb) {
+    $stem = [IO.Path]::GetFileNameWithoutExtension($file)
+    $clean = Get-CleanName $stem
+    $names = @($stem, $clean)
+    $o = @{ Logo = (Find-Local 'logos' $names); Bg = (Find-Local 'covers' $names); Icon = (Find-Local 'icons' $names); Cover = $null; Src = @() }
+    if ($chkCoverIcon.Checked -or $chkCoverBanner.Checked) {
+        $o.Cover = Get-LibretroArt 'Named_Boxarts' $stem $file $core
+        $o.Src += $(if ($o.Cover) { 'portada libretro' } else { 'sin portada libretro' })
+    }
+    if ($useSgdb -and (-not $o.Logo -or -not $o.Bg -or -not $o.Icon)) {
+        try {
+            $a = Get-SgdbAuto $clean
+            if ($a) {
+                if (-not $o.Logo) { $o.Logo = $a.Logo }; if (-not $o.Bg) { $o.Bg = $a.Bg }; if (-not $o.Icon) { $o.Icon = $a.Icon }
+                $o.Src += "SGDB: $($a.Name)"
+            }
+        } catch { $o.Src += 'SGDB no respondio'; Write-Log "SGDB ${clean}: $($_.Exception.Message)" }
+    }
+    if (-not $o.Bg) {
+        $o.Bg = Get-LibretroArt 'Named_Titles' $stem $file $core
+        if ($o.Bg) { $o.Src += 'fondo libretro' }
+    }
+    return $o
+}
+
+# "Crear el resto (auto)": every game of the list still without a CIA. Those
+# already looked at keep what was chosen; the others take the automatic pick.
+function Invoke-QueueRest {
+    Save-Picks
+    $sd = Get-SdRoot
+    $todo = @(0..(@($script:Queue).Count - 1) | Where-Object { -not $script:Queue[$_].Built })
+    if (-not $todo.Count) { return }
+    $form.Cursor = [System.Windows.Forms.Cursors]::WaitCursor
+    foreach ($c in @($btnQPrev, $btnQNext, $btnQRest, $btnQEnd, $btnBuild, $btnRom, $btnBatch)) { $c.Enabled = $false }
+    $ok = 0; $bad = 0; $k = 0
+    try {
+        foreach ($i in $todo) {
+            $k++
+            $q = $script:Queue[$i]
+            $stem = [IO.Path]::GetFileNameWithoutExtension($q.File)
+            Set-Status ("Creando {0} de {1}: {2}" -f $k, $todo.Count, $stem)
+            try {
+                $sdRom = 'sdmc:' + $q.File.Substring($sd.Length).Replace('\', '/')
+                if ($q.Picks) {
+                    $p = $q.Picks
+                    $core = $(if ($p.Core) { $p.Core } else { $q.Core })
+                    $cover = $null
+                    if ($chkCoverIcon.Checked -or $chkCoverBanner.Checked) { $cover = Get-LibretroArt 'Named_Boxarts' $stem $q.File $core }
+                    $name = ($p.Name -replace '"', '').Trim(); if (-not $name) { $name = Get-CleanName $stem }
+                    $r = Invoke-Build $sdRom $name $p.Bg $p.Logo $p.Icon ([bool]$chkTrans.Checked) (Get-OutFile $name (Get-PlatformFolder $q.File $core)) $core $q.File $p.Pub $cover
+                } else {
+                    $a = Get-AutoArt $q.File $q.Core ([bool]$txtKey.Text.Trim())
+                    $name = Get-CleanName $stem
+                    $r = Invoke-Build $sdRom $name $a.Bg $a.Logo $a.Icon ([bool]$chkTrans.Checked) (Get-OutFile $name (Get-PlatformFolder $q.File $q.Core)) $q.Core $q.File (Get-PlatformName (Get-ThumbSystem $q.File $q.Core)) $a.Cover
+                }
+                $q.Built = $true
+                $ok++
+            } catch {
+                Write-Log "LISTA ERROR $($q.File): $($_.Exception.Message)"
+                $bad++
+            }
+            Update-QueueUi
+        }
+    } finally {
+        foreach ($c in @($btnQPrev, $btnQNext, $btnQRest, $btnQEnd, $btnBuild, $btnRom, $btnBatch)) { $c.Enabled = $true }
+        $form.Cursor = [System.Windows.Forms.Cursors]::Default
+        Update-QueueUi
+        Update-Tid
+    }
+    Set-Status "Lista: $ok CIAs creados$(if ($bad) { ", $bad con error (detalle en log.txt)" })."
+    [void][System.Windows.Forms.MessageBox]::Show((T ("$ok CIAs creados en`n$(Get-OutDir)$(if ($bad) { "`n$bad con error (detalle en log.txt)" })")), (T ('Lista')))
+}
+
+$btnQPrev.Add_Click({ if ($script:QIndex -gt 0) { Show-QueueItem ($script:QIndex - 1) } })
+$btnQNext.Add_Click({ if ($script:QIndex -lt @($script:Queue).Count - 1) { Show-QueueItem ($script:QIndex + 1) } })
+$btnQRest.Add_Click({ Invoke-QueueRest })
+$btnQEnd.Add_Click({ Stop-Queue; Set-Status 'Lista cerrada.' })
+$cmbOutMode.Add_SelectedIndexChanged({
+    $script:Cfg.OutMode = $(if ($cmbOutMode.SelectedIndex -eq 1) { 'single' } else { 'platform' })
+    Save-Settings
+    Update-OutDir
+})
+$btnOut.Add_Click({
+    $sd = Get-SdRoot
+    $d = New-Object System.Windows.Forms.FolderBrowserDialog
+    $d.Description = (T ('Carpeta donde guardar los CIAs'))
+    $cur = Get-OutDir
+    if ($cur -and (Test-Path -LiteralPath $cur)) { $d.SelectedPath = $cur } elseif ($sd) { $d.SelectedPath = "$sd\" }
+    if ($d.ShowDialog() -ne 'OK') { return }
+    $dir = $d.SelectedPath.TrimEnd('\')
+    if ($sd -and ($dir + '\').StartsWith("$sd\", [StringComparison]::OrdinalIgnoreCase)) { $script:Cfg.OutDir = 'SD:' + $dir.Substring($sd.Length) }
+    else { $script:Cfg.OutDir = $dir }
+    Save-Settings
+    Update-OutDir
 })
 
 
@@ -1319,7 +1344,7 @@ function Get-RegisteredRoms([string]$sd) {
             if ($i -eq 16) { [void]$set.Add($line.Substring(17).TrimEnd()) }
         }
     }
-    return $set
+    return ,$set   # the comma keeps PowerShell from unrolling it (an empty set would be $null)
 }
 
 function Show-Batch {
@@ -1328,7 +1353,7 @@ function Show-Batch {
     if (-not $cmbCore.SelectedItem) { Show-Error "No hay ningun core .3dsx en la SD.`nCopia pcsx_rearmed_libretro.3dsx (de RetroArch_3dsx.7z) a $sd\retroarch\cores\"; return }
 
     $bf = New-Object System.Windows.Forms.Form
-    $bf.Text = 'Crear CIAs de varios juegos'
+    $bf.Text = (T ('Crear CIAs de varios juegos'))
     $bf.ClientSize = New-Object System.Drawing.Size(760, 570)
     # Each game gets the core for its extension (.gb gambatte, .sfc snes9x...);
     # only extensions that say nothing (.bin, .7z) fall back to the main window's.
@@ -1343,42 +1368,45 @@ function Show-Batch {
         return $ctl
     }
 
-    $l = New-Object System.Windows.Forms.Label; $l.Text = 'Carpeta:'; $l.TextAlign = 'MiddleLeft'
+    $l = New-Object System.Windows.Forms.Label; $l.Text = (T ('Carpeta:')); $l.TextAlign = 'MiddleLeft'
     [void](BAdd $l 12 12 60 23)
     $txtDir = BAdd (New-Object System.Windows.Forms.TextBox) 75 12 470 23
     $txtDir.ReadOnly = $true
-    $btnDir = BAdd (New-Object System.Windows.Forms.Button) 550 10 80 26; $btnDir.Text = 'Elegir...'
-    $chkRec = BAdd (New-Object System.Windows.Forms.CheckBox) 636 12 120 23; $chkRec.Text = 'Subcarpetas'
+    $btnDir = BAdd (New-Object System.Windows.Forms.Button) 550 10 80 26; $btnDir.Text = (T ('Elegir...'))
+    $chkRec = BAdd (New-Object System.Windows.Forms.CheckBox) 636 12 120 23; $chkRec.Text = (T ('Subcarpetas'))
 
     $chkM3u = BAdd (New-Object System.Windows.Forms.CheckBox) 12 42 360 22
-    $chkM3u.Text = 'Crear el .m3u de los juegos de varios discos que no lo tengan'; $chkM3u.Checked = $true
+    $chkM3u.Text = (T ('Crear el .m3u de los juegos de varios discos que no lo tengan')); $chkM3u.Checked = $true
     $chkSkip = BAdd (New-Object System.Windows.Forms.CheckBox) 380 42 370 22
-    $chkSkip.Text = 'No marcar los juegos que ya tienen forwarder'; $chkSkip.Checked = $true
+    $chkSkip.Text = (T ('No marcar los juegos que ya tienen forwarder')); $chkSkip.Checked = $true
     $chkSg = BAdd (New-Object System.Windows.Forms.CheckBox) 12 64 360 22
-    $chkSg.Text = 'SteamGridDB: usar el primer logo, fondo e icono'
+    $chkSg.Text = (T ('SteamGridDB: usar el primer logo, fondo e icono'))
     $chkSg.Checked = [bool]$txtKey.Text.Trim(); $chkSg.Enabled = [bool]$txtKey.Text.Trim()
     $lblOpts = BAdd (New-Object System.Windows.Forms.Label) 380 64 370 22
     $lblOpts.TextAlign = 'MiddleLeft'; $lblOpts.ForeColor = [System.Drawing.Color]::DimGray
-    $lblOpts.Text = "Transparente: $(if ($chkTrans.Checked) { 'si' } else { 'no' })  Portada: $(if ($chkCoverIcon.Checked -and $chkCoverBanner.Checked) { 'icono y banner' } elseif ($chkCoverIcon.Checked) { 'icono' } elseif ($chkCoverBanner.Checked) { 'banner' } else { 'no' })  Sonido: por sistema"
+    $lblOpts.Text = (T ("Transparente: $(if ($chkTrans.Checked) { 'si' } else { 'no' })  Portada: $(if ($chkCoverIcon.Checked -and $chkCoverBanner.Checked) { 'icono y banner' } elseif ($chkCoverIcon.Checked) { 'icono' } elseif ($chkCoverBanner.Checked) { 'banner' } else { 'no' })  Sonido: por sistema"))
 
     $lv = BAdd (New-Object System.Windows.Forms.ListView) 12 92 736 370
     $lv.View = 'Details'; $lv.CheckBoxes = $true; $lv.FullRowSelect = $true; $lv.GridLines = $true
-    [void]$lv.Columns.Add('Juego', 230)
-    [void]$lv.Columns.Add('Archivo', 220)
-    [void]$lv.Columns.Add('Core', 110)
-    [void]$lv.Columns.Add('Estado', 150)
+    [void]$lv.Columns.Add((T 'Juego'), 230)
+    [void]$lv.Columns.Add((T 'Archivo'), 220)
+    [void]$lv.Columns.Add((T 'Core'), 110)
+    [void]$lv.Columns.Add((T 'Estado'), 150)
     $hint = BAdd (New-Object System.Windows.Forms.Label) 12 465 736 20
-    $hint.Text = 'Doble clic en un juego: cierra esta ventana y lo abre en la ventana principal para ajustarlo a mano.'
+    $hint.Text = (T ('Doble clic en un juego: cierra esta ventana y lo abre en la ventana principal para ajustarlo a mano.'))
     $hint.ForeColor = [System.Drawing.Color]::DimGray
     $bp = BAdd (New-Object System.Windows.Forms.ProgressBar) 12 488 736 18
-    $bs = BAdd (New-Object System.Windows.Forms.Label) 12 508 736 20; $bs.Text = 'Elige una carpeta de la SD.'
-    $btnAll  = BAdd (New-Object System.Windows.Forms.Button) 12 532 80 28;  $btnAll.Text = 'Marcar todos'
-    $btnNone = BAdd (New-Object System.Windows.Forms.Button) 96 532 80 28;  $btnNone.Text = 'Ninguno'
-    $btnGo   = BAdd (New-Object System.Windows.Forms.Button) 520 528 124 34; $btnGo.Text = 'Crear CIAs'
+    $bs = BAdd (New-Object System.Windows.Forms.Label) 12 508 736 20; $bs.Text = (T ('Elige una carpeta de la SD.'))
+    $btnAll  = BAdd (New-Object System.Windows.Forms.Button) 12 532 80 28;  $btnAll.Text = (T ('Marcar todos'))
+    $btnNone = BAdd (New-Object System.Windows.Forms.Button) 96 532 80 28;  $btnNone.Text = (T ('Ninguno'))
+    $btnReview = BAdd (New-Object System.Windows.Forms.Button) 330 528 184 34; $btnReview.Text = (T ('Revisar uno por uno'))
+    $tipR = New-Object System.Windows.Forms.ToolTip
+    $tipR.SetToolTip($btnReview, (T ('Abre los juegos marcados uno tras otro en la ventana principal, con las imagenes ya elegidas, para cambiar lo que quieras antes de crear cada CIA.')))
+    $btnGo   = BAdd (New-Object System.Windows.Forms.Button) 520 528 124 34; $btnGo.Text = (T ('Crear CIAs'))
     $btnGo.Font = New-Object System.Drawing.Font('Segoe UI', 10, [System.Drawing.FontStyle]::Bold)
-    $btnX    = BAdd (New-Object System.Windows.Forms.Button) 650 528 98 34;  $btnX.Text = 'Cerrar'
+    $btnX    = BAdd (New-Object System.Windows.Forms.Button) 650 528 98 34;  $btnX.Text = (T ('Cerrar'))
 
-    $state = @{ Running = $false; Stop = $false; Load = $null }
+    $state = @{ Running = $false; Stop = $false; Load = $null; Queue = $null }
 
     $scan = {
         $lv.Items.Clear()
@@ -1391,27 +1419,27 @@ function Show-Batch {
                 if ($g.Discs -and -not $chkM3u.Checked) { continue }
                 $sdRom = 'sdmc:' + $g.File.Substring($sd.Length).Replace('\', '/')
                 $it = New-Object System.Windows.Forms.ListViewItem((Get-CleanName ([IO.Path]::GetFileNameWithoutExtension($g.File))))
-                [void]$it.SubItems.Add($g.File.Substring($txtDir.Text.TrimEnd('\').Length).TrimStart('\'))
+                [void]$it.SubItems.Add((T ($g.File.Substring($txtDir.Text.TrimEnd('\').Length).TrimStart('\'))))
                 # The core follows the extension; unknown ones (.bin, .7z...) take the main window's.
                 $core = Find-Core $g.File
                 $g | Add-Member -NotePropertyName Core -NotePropertyValue $(if ($core) { $core } else { [string]$cmbCore.SelectedItem }) -Force
-                [void]$it.SubItems.Add((Get-CoreStem $g.Core) + $(if ($core) { '' } else { ' (elegido)' }))
+                [void]$it.SubItems.Add((T ((Get-CoreStem $g.Core) + $(if ($core) { '' } else { ' (elegido)' }))))
                 $note = $g.Note
                 $has = $reg.Contains($sdRom)
                 if ($has) { $note = $(if ($note) { "$note, " } else { '' }) + 'ya tiene forwarder' }
-                [void]$it.SubItems.Add($note)
+                [void]$it.SubItems.Add((T ($note)))
                 $it.Tag = $g
                 $it.Checked = -not $g.Dup -and -not ($has -and $chkSkip.Checked)
                 if ($g.Dup) { $it.ForeColor = [System.Drawing.Color]::Gray }
                 [void]$lv.Items.Add($it)
             }
-            $bs.Text = "$($lv.Items.Count) juegos encontrados, $(@($lv.CheckedItems).Count) marcados."
+            $bs.Text = (T ("$($lv.Items.Count) juegos encontrados, $(@($lv.CheckedItems).Count) marcados."))
         } finally { $bf.Cursor = [System.Windows.Forms.Cursors]::Default }
     }
 
     $btnDir.Add_Click({
         $d = New-Object System.Windows.Forms.FolderBrowserDialog
-        $d.Description = 'Carpeta de juegos en la SD'
+        $d.Description = (T ('Carpeta de juegos en la SD'))
         $d.SelectedPath = $(if ($txtDir.Text) { $txtDir.Text } else { Get-RememberedDir $sd $script:Cfg.LastBatchDir })
         if ($d.ShowDialog() -ne 'OK') { return }
         if (-not ($d.SelectedPath + '\').StartsWith("$sd\", [StringComparison]::OrdinalIgnoreCase)) {
@@ -1427,7 +1455,7 @@ function Show-Batch {
     $chkSkip.Add_CheckedChanged({ & $scan })
     $btnAll.Add_Click({ foreach ($it in $lv.Items) { $it.Checked = $true } })
     $btnNone.Add_Click({ foreach ($it in $lv.Items) { $it.Checked = $false } })
-    $lv.Add_ItemChecked({ if (-not $state.Running) { $bs.Text = "$($lv.Items.Count) juegos encontrados, $(@($lv.CheckedItems).Count) marcados." } })
+    $lv.Add_ItemChecked({ if (-not $state.Running) { $bs.Text = (T ("$($lv.Items.Count) juegos encontrados, $(@($lv.CheckedItems).Count) marcados.")) } })
     $lv.Add_DoubleClick({
         if ($state.Running -or $lv.SelectedItems.Count -eq 0) { return }
         $g = $lv.SelectedItems[0].Tag
@@ -1435,24 +1463,40 @@ function Show-Batch {
         $state.Load = $g.File
         $bf.Close()
     })
-    $btnX.Add_Click({ if ($state.Running) { $state.Stop = $true; $btnX.Enabled = $false; $bs.Text = 'Deteniendo despues del juego actual...' } else { $bf.Close() } })
+    $btnReview.Add_Click({
+        $items = @($lv.CheckedItems)
+        if (-not $items.Count) { Show-Error 'Marca al menos un juego.'; return }
+        $list = @()
+        foreach ($it in $items) {
+            $g = $it.Tag
+            # A planned .m3u is written now: the main window opens the game from it.
+            if ($g.Discs) {
+                [IO.File]::WriteAllLines($g.File, [string[]]$g.Discs, (New-Object Text.UTF8Encoding($false)))
+                Write-Log "m3u creado: $($g.File)"
+            }
+            $list += @{ File = $g.File; Core = $g.Core; Built = $false; Picks = $null }
+        }
+        $state.Queue = $list
+        $bf.Close()
+    })
+    $btnX.Add_Click({ if ($state.Running) { $state.Stop = $true; $btnX.Enabled = $false; $bs.Text = (T ('Deteniendo despues del juego actual...')) } else { $bf.Close() } })
     $bf.Add_FormClosing({ param($s, $e) if ($state.Running) { $state.Stop = $true; $e.Cancel = $true } })
 
     $btnGo.Add_Click({
         $items = @($lv.CheckedItems)
         if (-not $items.Count) { Show-Error 'Marca al menos un juego.'; return }
-        $ciaDir = "$sd\cias"
-        if (-not (Test-Path -LiteralPath $ciaDir)) { [void](New-Item -ItemType Directory -Path $ciaDir) }
+        $ciaDir = Get-OutDir
+        if (-not $ciaDir) { Show-Error 'No hay carpeta de salida.'; return }
         $state.Running = $true; $state.Stop = $false
-        foreach ($c in @($btnGo, $btnDir, $chkRec, $chkM3u, $chkSkip, $chkSg, $btnAll, $btnNone)) { $c.Enabled = $false }
-        $btnX.Text = 'Detener'
+        foreach ($c in @($btnGo, $btnReview, $btnDir, $chkRec, $chkM3u, $chkSkip, $chkSg, $btnAll, $btnNone)) { $c.Enabled = $false }
+        $btnX.Text = (T ('Detener'))
         $bp.Maximum = $items.Count; $bp.Value = 0
         $ok = 0; $bad = 0
         foreach ($it in $items) {
             if ($state.Stop) { break }
             $g = $it.Tag
             $lv.EnsureVisible($it.Index)
-            $it.SubItems[3].Text = 'Preparando...'; $it.ForeColor = [System.Drawing.SystemColors]::WindowText
+            $it.SubItems[3].Text = (T ('Preparando...')); $it.ForeColor = [System.Drawing.SystemColors]::WindowText
             [System.Windows.Forms.Application]::DoEvents()
             try {
                 if ($g.Discs) {
@@ -1464,52 +1508,33 @@ function Show-Batch {
                 $sdRom = 'sdmc:' + $g.File.Substring($sd.Length).Replace('\', '/')
                 if ([Text.Encoding]::UTF8.GetByteCount($sdRom) -gt 255) { throw 'ruta demasiado larga' }
 
-                $names = @($stem, $clean)
-                $logo = Find-Local 'logos' $names; $bg = Find-Local 'covers' $names; $icon = Find-Local 'icons' $names
-                $src = @()
-                $cover = $null
-                if ($chkCoverIcon.Checked -or $chkCoverBanner.Checked) {
-                    $cover = Get-LibretroArt 'Named_Boxarts' $stem $g.File $g.Core
-                    $src += $(if ($cover) { 'portada libretro' } else { 'sin portada libretro' })
-                }
-                if ($chkSg.Checked -and (-not $logo -or -not $bg -or -not $icon)) {
-                    $it.SubItems[3].Text = 'SteamGridDB...'; [System.Windows.Forms.Application]::DoEvents()
-                    try {
-                        $a = Get-SgdbAuto $clean
-                        if ($a) {
-                            if (-not $logo) { $logo = $a.Logo }; if (-not $bg) { $bg = $a.Bg }; if (-not $icon) { $icon = $a.Icon }
-                            $src += "SGDB: $($a.Name)"
-                        }
-                    } catch { $src += 'SGDB no respondio'; Write-Log "SGDB ${clean}: $($_.Exception.Message)" }
-                }
-                if (-not $bg) {
-                    $bg = Get-LibretroArt 'Named_Titles' $stem $g.File $g.Core
-                    if ($bg) { $src += 'fondo libretro' }
-                }
+                $it.SubItems[3].Text = (T ('Buscando imagenes...')); [System.Windows.Forms.Application]::DoEvents()
+                $a = Get-AutoArt $g.File $g.Core ([bool]$chkSg.Checked)
+                $logo = $a.Logo; $bg = $a.Bg; $icon = $a.Icon; $cover = $a.Cover; $src = @($a.Src)
 
-                $it.SubItems[3].Text = 'Creando CIA...'; [System.Windows.Forms.Application]::DoEvents()
-                $out = Join-Path $ciaDir (($clean -replace '[\\/:*?"<>|]', '') + '.cia')
+                $it.SubItems[3].Text = (T ('Creando CIA...')); [System.Windows.Forms.Application]::DoEvents()
+                $out = Get-OutFile $clean (Get-PlatformFolder $g.File $g.Core)
                 $r = Invoke-Build $sdRom $clean $bg $logo $icon ([bool]$chkTrans.Checked) $out $g.Core $g.File (Get-PlatformName (Get-ThumbSystem $g.File $g.Core)) $cover
-                $it.SubItems[3].Text = "Listo, $($r.Tid.Substring(8))" + $(if ($r.Status -eq 'moved') { ' (ID movido)' } elseif ($r.Status -eq 'update') { ' (actualizado)' } else { '' })
+                $it.SubItems[3].Text = (T ("Listo, $($r.Tid.Substring(8))" + $(if ($r.Status -eq 'moved') { ' (ID movido)' } elseif ($r.Status -eq 'update') { ' (actualizado)' } else { '' })))
                 $it.ForeColor = [System.Drawing.Color]::DarkGreen
                 $it.Checked = $false
                 if ($src) { $it.ToolTipText = $src -join ', ' }
                 $ok++
             } catch {
-                $it.SubItems[3].Text = "Error: $($_.Exception.Message)"
+                $it.SubItems[3].Text = (T ("Error: $($_.Exception.Message)"))
                 $it.ForeColor = [System.Drawing.Color]::DarkRed
                 Write-Log "LOTE ERROR $($g.File): $($_.Exception.Message)"
                 $bad++
             }
             $bp.Value = [Math]::Min($bp.Maximum, $bp.Value + 1)
-            $bs.Text = "$ok creados, $bad con error, $($items.Count - $ok - $bad) pendientes."
+            $bs.Text = (T ("$ok creados, $bad con error, $($items.Count - $ok - $bad) pendientes."))
             [System.Windows.Forms.Application]::DoEvents()
         }
         $state.Running = $false
-        foreach ($c in @($btnGo, $btnDir, $chkRec, $chkM3u, $chkSkip, $btnAll, $btnNone)) { $c.Enabled = $true }
+        foreach ($c in @($btnGo, $btnReview, $btnDir, $chkRec, $chkM3u, $chkSkip, $btnAll, $btnNone)) { $c.Enabled = $true }
         $chkSg.Enabled = [bool]$txtKey.Text.Trim()
-        $btnX.Text = 'Cerrar'; $btnX.Enabled = $true
-        $bs.Text = "Terminado: $ok CIAs en $ciaDir" + $(if ($bad) { ", $bad con error (detalle en log.txt)" } else { '' }) + '. Instalalos con FBI.'
+        $btnX.Text = (T ('Cerrar')); $btnX.Enabled = $true
+        $bs.Text = (T ("Terminado: $ok CIAs en $ciaDir" + $(if ($bad) { ", $bad con error (detalle en log.txt)" } else { '' }) + '. Instalalos con FBI.'))
         Update-Tid
     })
 
@@ -1517,7 +1542,10 @@ function Show-Batch {
     # Modal: the handlers above see this function's variables only while it runs.
     [void]$bf.ShowDialog($form)
     $bf.Dispose()
-    if ($state.Load) { Load-Game $state.Load }
+    if ($state.Queue) {
+        $script:Queue = @($state.Queue); $script:QIndex = -1
+        Show-QueueItem 0
+    } elseif ($state.Load) { Stop-Queue; Load-Game $state.Load }
 }
 
 $btnBatch.Add_Click({ Show-Batch })
@@ -1525,6 +1553,7 @@ $btnBatch.Add_Click({ Show-Batch })
 # ---------------------------------------------------------------- start
 Save-Settings          # keeps what the first run found (the API key)
 Refresh-Sd
+Update-OutDir
 Update-Sound
 Update-Preview
 try { [void]$form.ShowDialog() }
