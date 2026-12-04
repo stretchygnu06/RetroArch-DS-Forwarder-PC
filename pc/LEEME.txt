@@ -77,7 +77,7 @@ REVISAR UNO POR UNO
 
 JUEGOS DE CARTUCHO (GB, GBC, GBA, NES, SNES, ATARI 2600...)
 - Al elegir un juego, el core se elige solo segun la extension:
-  .gb/.gbc gambatte, .gba mgba, .nes nestopia, .sfc/.smc snes9x2005_plus,
+  .gb/.gbc gambatte, .gba gpsp, .nes nestopia, .sfc/.smc snes9x2005_plus,
   .a26 stella2014 (si no esta, el siguiente que haya en la SD).
 - Los .zip se miran por dentro: un .zip con un .nes va a nestopia.
 - Los .bin y .7z no dicen de que sistema son: usan el core elegido en la

@@ -191,7 +191,7 @@ $script:Systems = [ordered]@{
 $script:ExtSystems = [ordered]@{
     '.gb'  = @{ System = 'Nintendo - Game Boy';            Cores = @('gambatte', 'gearboy', 'tgbdual', 'mgba') }
     '.gbc' = @{ System = 'Nintendo - Game Boy Color';      Cores = @('gambatte', 'gearboy', 'tgbdual', 'mgba') }
-    '.gba' = @{ System = 'Nintendo - Game Boy Advance';    Cores = @('mgba', 'gpsp', 'vba_next') }
+    '.gba' = @{ System = 'Nintendo - Game Boy Advance';    Cores = @('gpsp', 'mgba', 'vba_next') }
     '.nes' = @{ System = 'Nintendo - Nintendo Entertainment System'; Cores = @('nestopia', 'fceumm', 'quicknes') }
     '.fds' = @{ System = 'Nintendo - Family Computer Disk System';  Cores = @('nestopia', 'fceumm') }
     '.unf' = @{ System = 'Nintendo - Nintendo Entertainment System'; Cores = @('fceumm', 'nestopia') }
