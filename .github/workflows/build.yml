@@ -53,8 +53,8 @@ jobs:
       - name: Bundle the GUI
         run: |
           set -eu
-          mkdir -p "dist/RetroArch Forwarder PC"
-          cp pc/fwdgen-pc.exe pc/RetroArchForwarderPC.ps1 "pc/RetroArch Forwarder PC.bat" pc/DSForwarderPC.ps1 "pc/DS Forwarder PC.bat" pc/FwdArt.cs pc/LEEME.txt template/template.cia "dist/RetroArch Forwarder PC/"
+          mkdir -p "dist/RetroArch DS Forwarder PC"
+          cp pc/fwdgen-pc.exe pc/RetroArchForwarderPC.ps1 "pc/RetroArch Forwarder PC.bat" pc/DSForwarderPC.ps1 "pc/DS Forwarder PC.bat" pc/FwdArt.cs pc/Lang.ps1 pc/LEEME.txt pc/README.txt template/template.cia "dist/RetroArch DS Forwarder PC/"
 
       - uses: actions/upload-artifact@v4
         with:
@@ -75,9 +75,9 @@ jobs:
           path: pc-dist
 
       - name: Zip the Windows tool
-        run: cd pc-dist && zip -r "../RetroArch-Forwarder-PC.zip" "RetroArch Forwarder PC"
+        run: cd pc-dist && zip -r "../RetroArch-DS-Forwarder-PC.zip" "RetroArch DS Forwarder PC"
 
       - uses: softprops/action-gh-release@v2
         with:
-          files: RetroArch-Forwarder-PC.zip
+          files: RetroArch-DS-Forwarder-PC.zip
           generate_release_notes: true

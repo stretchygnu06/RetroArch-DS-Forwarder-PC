@@ -1,4 +1,4 @@
-# RetroArch Forwarder Generator for 3DS
+# RetroArch/DS Forwarder PC
 
 > Fork of [Fadgiras/RetroArchForwarder3DS](https://github.com/Fadgiras/RetroArchForwarder3DS).
 > The forwarders are prepared on Windows instead of on the console, with safe
@@ -6,13 +6,23 @@
 > and whole folders at once. The on-console generator (`fwdgen.3dsx`) was
 > removed; v1.0.0 is the last release that has it.
 
-Turns a ROM on your SD card into a HOME menu icon that launches it straight in
-**your installed RetroArch**, with your own settings, overrides and saves.
-The game stays on the SD card; the forwarder is a small CIA (about 700 KB)
-that only starts it.
+Turns a game on your SD card into a HOME menu icon that launches it
+straight away. Two Windows tools, in English or Spanish:
 
-**RetroArch Forwarder PC** prepares everything on the PC, each picture chosen
-by eye, and saves the finished CIA to the SD card, to be installed with FBI.
+- **RetroArch Forwarder PC**: games of any RetroArch core, launched in
+  **your installed RetroArch** with your own settings, overrides and saves.
+- **DS Forwarder PC**: Nintendo DS games, launched by nds-bootstrap through
+  [YANBF](https://github.com/YANBForwarder/YANBF)'s forwarder, with the same
+  banners. See [DS forwarders](#ds-forwarders).
+
+The game stays on the SD card; the forwarder is a small CIA that only starts
+it. Everything is prepared on the PC, each picture chosen by eye, and the
+finished CIA is saved to the SD card, to be installed with FBI.
+
+The forwarders work on every 3DS and 2DS, Old and New: they run in the
+regular 64 MB mode and ask for nothing New 3DS only. How fast a game runs is
+up to the emulator; on an Old 3DS, PlayStation and heavier GBA or SNES games
+may not reach full speed.
 
 ## Requirements
 
@@ -34,13 +44,16 @@ by eye, and saves the finished CIA to the SD card, to be installed with FBI.
 
 ## Usage
 
-The interface is in Spanish. Download `RetroArch-Forwarder-PC.zip` from the
+Download `RetroArch-DS-Forwarder-PC.zip` from the
 [releases](../../releases), unzip it anywhere and double-click
-`RetroArch Forwarder PC.bat`. The folder holds:
+`RetroArch Forwarder PC.bat`. The windows speak English or Spanish: the list
+next to the SD card switches, and the first run follows the language of
+Windows. The folder holds:
 
 - `RetroArch Forwarder PC.bat`, `RetroArchForwarderPC.ps1` and a short guide
-  (`LEEME.txt`, in Spanish), from `pc/`
-- `FwdArt.cs`, the image code both windows share
+  (`README.txt` in English, `LEEME.txt` in Spanish), from `pc/`
+- `FwdArt.cs`, the image code both windows share, and `Lang.ps1`, their
+  English texts
 - `DS Forwarder PC.bat` and `DSForwarderPC.ps1`, see
   [DS forwarders](#ds-forwarders)
 - `fwdgen-pc.exe`, see [Getting fwdgen-pc.exe](#getting-fwdgen-pcexe)
@@ -123,7 +136,7 @@ SD card. Problems are logged to `log.txt`.
 sh pc/build.sh
 ```
 
-or take `RetroArch-Forwarder-PC.zip` from the releases, or the `fwdgen-pc`
+or take `RetroArch-DS-Forwarder-PC.zip` from the releases, or the `fwdgen-pc`
 artifact of the *build* workflow, which bundle it with the GUI, the guide and
 `template.cia`.
 
@@ -155,6 +168,16 @@ changes is the banner and the SMDH, which `fwdgen-pc ds` writes:
   first frame of the DSi animated one when its checksum holds, on white, scaled
   to 48x48 with Pillow's bilinear filter. `host/test_ndsicon` checks it byte for
   byte against YANBF's Python code.
+
+What it needs:
+
+- YANBF for Windows (`YANBF-Windows.zip` from its releases), unzipped
+  anywhere near this folder: DS Forwarder PC finds its `generator` folder,
+  or you point to it with *Folder...*. Nothing of YANBF is redistributed here.
+- On the console, what YANBF itself asks for: the nds-bootstrap forwarder
+  pack on the SD card and YANBF's `bootstrap.cia` installed. Widescreen and
+  the other per-game options are set in the forwarder's own menu, opened by
+  holding Y while the game starts.
 
 Each game keeps the unique id it had in YANBF (`ids_anteriores.txt`), so the
 new CIA installs over the old one. A new game takes the next index after all

@@ -1,13 +1,29 @@
-RetroArch Forwarder PC
-======================
+RetroArch/DS Forwarder PC
+=========================
 
-Crea en Windows un forwarder (CIA): un icono en el menu HOME que
-abre un juego de tu SD directamente en tu RetroArch instalado, con tu
-configuracion, tus overrides y tus partidas de siempre.
+Dos ventanas en esta carpeta: RetroArch Forwarder PC (juegos de RetroArch)
+y DS Forwarder PC (juegos de Nintendo DS, mas abajo). English guide:
+README.txt.
+
+RetroArch Forwarder PC crea en Windows un forwarder (CIA): un icono en el
+menu HOME que abre un juego de tu SD directamente en tu RetroArch
+instalado, con tu configuracion, tus overrides y tus partidas de siempre.
 
 ABRIRLO
 - Doble clic en "RetroArch Forwarder PC.bat".
-- Junto a el deben estar fwdgen-pc.exe, template.cia y FwdArt.cs.
+- Junto a el deben estar fwdgen-pc.exe, template.cia, FwdArt.cs y Lang.ps1.
+
+IDIOMA / LANGUAGE
+- La lista junto a la SD cambia entre Espanol e English; la ventana se
+  vuelve a abrir en el idioma elegido y se recuerda.
+- La primera vez se usa el idioma de Windows.
+
+OLD 3DS / 2DS
+- Los forwarders funcionan en Old 3DS, 2DS, New 3DS y New 2DS: usan el
+  modo de memoria normal (64 MB) y nada exclusivo de New 3DS.
+- En una Old 3DS los emuladores van mas lentos: PlayStation y los juegos
+  pesados de GBA o SNES pueden no ir a velocidad completa. Con GBA, gpsp
+  es el core mas rapido.
 
 ANTES DE EMPEZAR
 - Conecta la SD de la 3DS a la PC (o la 3DS por FTP montada como unidad).
@@ -122,6 +138,8 @@ ABRIRLO
   ahi usa makerom.exe, data\forwarder.elf, data\build-cia.rsf y
   data\dsboot.wav. Se busca sola en las carpetas vecinas; si no, elige la
   carpeta con "Carpeta...".
+- En la consola se necesita el paquete de forwarders de nds-bootstrap en la
+  SD y el bootstrap.cia de YANBF instalado, como indica la guia de YANBF.
 
 USO
 1. Elige la SD y "Elegir juego...": un .nds de la SD.
