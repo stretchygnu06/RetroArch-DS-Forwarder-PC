@@ -99,7 +99,7 @@ the SD card (subfolders optional) and builds them all into `<SD>\cias\`.
 - Double-click a game to open it in the main window and adjust it by hand.
 
 **Cartridge games**: the core follows the file extension, among the `.3dsx`
-cores on the card: `.gb`/`.gbc` gambatte, `.gba` gpsp, `.nes` nestopia,
+cores on the card: `.gb`/`.gbc` gambatte, `.gba` mgba, `.nes` nestopia,
 `.sfc`/`.smc` snes9x2005_plus, `.a26` stella2014, and so on, falling back to
 the next installed core for that system. A `.zip` is judged by the ROM inside.
 Extensions that say nothing (`.bin`, `.7z`) keep the core chosen by hand. The
