@@ -50,7 +50,7 @@ if (-not ('FwdArt' -as [type])) {
 }
 
 # ---------------------------------------------------------------- settings
-$script:Cfg = @{ ApiKey = ''; AutoPick = $true; Sd = ''; Transparent = $false; CoverIcon = $false; CoverBanner = $false; Sounds = @{}; LastRomDir = ''; LastBatchDir = ''; OutDir = '' }
+$script:Cfg = @{ ApiKey = ''; AutoPick = $true; Sd = ''; Transparent = $false; CoverIcon = $false; CoverBanner = $false; Sounds = @{}; LastRomDir = ''; LastBatchDir = ''; OutDir = ''; OutMode = '' }
 if (Test-Path -LiteralPath $script:Settings) {
     try {
         $j = Get-Content -LiteralPath $script:Settings -Raw | ConvertFrom-Json
@@ -66,6 +66,7 @@ if (Test-Path -LiteralPath $script:Settings) {
         if ($j.LastRomDir)         { $script:Cfg.LastRomDir   = [string]$j.LastRomDir }
         if ($j.LastBatchDir)       { $script:Cfg.LastBatchDir = [string]$j.LastBatchDir }
         if ($j.OutDir)             { $script:Cfg.OutDir       = [string]$j.OutDir }
+        if ($j.OutMode)            { $script:Cfg.OutMode      = [string]$j.OutMode }
     } catch {}
 }
 # First run: reuse the key already saved by PS1 Forwarder Creator Plus, if it
@@ -102,6 +103,13 @@ function Set-RememberedDir([string]$sd, [string]$dir, [string]$key) {
     }
 }
 
+# Output: one subfolder per platform (cias\GBA, cias\NES...) or one folder for
+# all. Before this setting the folder was chosen per platform by hand, so a
+# folder left on one platform ("SD:\cias\SNES") goes back to its parent.
+if (-not $script:Cfg.OutMode) {
+    $script:Cfg.OutMode = 'platform'
+    if ($script:Cfg.OutDir -match '^SD:\\cias\\(Atari|GB|GBC|GBA|NES|SNES|PSX|NDS)$') { $script:Cfg.OutDir = 'SD:\cias' }
+}
 function Save-Settings { $script:Cfg | ConvertTo-Json | Set-Content -LiteralPath $script:Settings -Encoding UTF8 }
 
 # ---------------------------------------------------------------- state
@@ -430,11 +438,16 @@ $tipSound = New-Object System.Windows.Forms.ToolTip
 $tipSound.SetToolTip($btnSound, 'Sonido al seleccionar el icono en el menu HOME, para el sistema del juego elegido (WAV PCM, mono o estereo, maximo 3 segundos).')
 
 [void](New-Label 'Salida:' 12 502 50)
-$lblOut = New-Label '' 64 502 254
+$lblOut = New-Label '' 64 502 150
 $lblOut.AutoEllipsis = $true
+$cmbOutMode = Add-Ctl (New-Object System.Windows.Forms.ComboBox) 218 502 100 23
+$cmbOutMode.DropDownStyle = 'DropDownList'
+[void]$cmbOutMode.Items.AddRange(@('Por plataforma', 'Todo junto'))
+$cmbOutMode.SelectedIndex = $(if ($script:Cfg.OutMode -eq 'single') { 1 } else { 0 })
 $btnOut = New-Button 'Cambiar...' 322 500 76 26
 $tipQ = New-Object System.Windows.Forms.ToolTip
 $tipQ.SetToolTip($btnOut, 'Carpeta donde se guardan los CIAs. Se recuerda (por defecto <SD>\cias).')
+$tipQ.SetToolTip($cmbOutMode, 'Por plataforma: cada CIA va a una subcarpeta (GBA, NES, SNES, PSX, NDS...). Todo junto: todos en la misma carpeta.')
 
 # The list of "Revisar uno por uno": hidden until it is in use.
 $btnQPrev = New-Button '<' 12 530 30 27
@@ -533,6 +546,25 @@ $script:PlatformNames = @{
     'Bandai - WonderSwan Color' = 'WonderSwan Color'
     'Coleco - ColecoVision' = 'ColecoVision'
 }
+# The folder of a platform in "Por plataforma": short names, as the folders
+# under cias\ were already named by hand.
+$script:PlatformFolders = @{
+    'Sony - PlayStation' = 'PSX'; 'Nintendo - Nintendo Entertainment System' = 'NES'
+    'Nintendo - Family Computer Disk System' = 'FDS'; 'Nintendo - Super Nintendo Entertainment System' = 'SNES'
+    'Nintendo - Game Boy' = 'GB'; 'Nintendo - Game Boy Color' = 'GBC'; 'Nintendo - Game Boy Advance' = 'GBA'
+    'Nintendo - Virtual Boy' = 'VB'; 'Atari - 2600' = 'Atari'; 'Atari - Lynx' = 'Lynx'
+    'Sega - Mega Drive - Genesis' = 'Genesis'; 'Sega - 32X' = '32X'; 'Sega - Master System - Mark III' = 'SMS'
+    'Sega - Game Gear' = 'GG'; 'NEC - PC Engine - TurboGrafx 16' = 'PCE'; 'SNK - Neo Geo Pocket' = 'NGP'
+    'SNK - Neo Geo Pocket Color' = 'NGPC'; 'Bandai - WonderSwan' = 'WS'; 'Bandai - WonderSwan Color' = 'WSC'
+    'Coleco - ColecoVision' = 'Coleco'
+}
+function Get-PlatformFolder([string]$romFile, [string]$core) {
+    $sys = Get-ThumbSystem $romFile $core
+    if ($sys -and $script:PlatformFolders.ContainsKey($sys)) { return $script:PlatformFolders[$sys] }
+    if (-not $sys -and $core -match '/3ds/') { return 'Homebrew' }
+    return ((Get-PlatformName $sys) -replace '[\\/:*?"<>|]', '').Trim()
+}
+
 function Get-PlatformName([string]$sys) {
     if ($sys -and $script:PlatformNames.ContainsKey($sys)) { return $script:PlatformNames[$sys] }
     if ($sys) { return (Get-ShortSystem $sys) }
@@ -582,13 +614,14 @@ function Get-OutDir {
 }
 function Update-OutDir {
     $d = Get-OutDir
-    $lblOut.Text = $(if ($d) { $d } else { '(conecta la SD)' })
+    $lblOut.Text = $(if (-not $d) { '(conecta la SD)' } elseif ($script:Cfg.OutMode -eq 'platform') { "$d\<plataforma>" } else { $d })
     $tipQ.SetToolTip($lblOut, $lblOut.Text)
 }
 # Where the CIA of a game goes: the output folder, named after the game.
-function Get-OutFile([string]$name) {
+function Get-OutFile([string]$name, [string]$platform = '') {
     $dir = Get-OutDir
     if (-not $dir) { throw 'No hay carpeta de salida: conecta la SD o elige una con "Cambiar...".' }
+    if ($script:Cfg.OutMode -eq 'platform' -and $platform) { $dir = Join-Path $dir $platform }
     if (-not (Test-Path -LiteralPath $dir)) { [void](New-Item -ItemType Directory -Path $dir) }
     $file = ($name -replace '[\\/:*?"<>|]', '').Trim()
     if (-not $file) { $file = 'forwarder' }
@@ -978,7 +1011,7 @@ $btnBuild.Add_Click({
     $btnBuild.Enabled = $false
     $next = $false
     try {
-        $out = Get-OutFile $name
+        $out = Get-OutFile $name (Get-PlatformFolder $script:Rom ([string]$cmbCore.SelectedItem))
         Set-Status 'Revisando el Title ID...' 1
         Update-Tid
         if (-not $script:Tid) { throw 'No se pudo elegir un Title ID.' }
@@ -1126,11 +1159,11 @@ function Invoke-QueueRest {
                     $cover = $null
                     if ($chkCoverIcon.Checked -or $chkCoverBanner.Checked) { $cover = Get-LibretroArt 'Named_Boxarts' $stem $q.File $core }
                     $name = ($p.Name -replace '"', '').Trim(); if (-not $name) { $name = Get-CleanName $stem }
-                    $r = Invoke-Build $sdRom $name $p.Bg $p.Logo $p.Icon ([bool]$chkTrans.Checked) (Get-OutFile $name) $core $q.File $p.Pub $cover
+                    $r = Invoke-Build $sdRom $name $p.Bg $p.Logo $p.Icon ([bool]$chkTrans.Checked) (Get-OutFile $name (Get-PlatformFolder $q.File $core)) $core $q.File $p.Pub $cover
                 } else {
                     $a = Get-AutoArt $q.File $q.Core ([bool]$txtKey.Text.Trim())
                     $name = Get-CleanName $stem
-                    $r = Invoke-Build $sdRom $name $a.Bg $a.Logo $a.Icon ([bool]$chkTrans.Checked) (Get-OutFile $name) $q.Core $q.File (Get-PlatformName (Get-ThumbSystem $q.File $q.Core)) $a.Cover
+                    $r = Invoke-Build $sdRom $name $a.Bg $a.Logo $a.Icon ([bool]$chkTrans.Checked) (Get-OutFile $name (Get-PlatformFolder $q.File $q.Core)) $q.Core $q.File (Get-PlatformName (Get-ThumbSystem $q.File $q.Core)) $a.Cover
                 }
                 $q.Built = $true
                 $ok++
@@ -1154,6 +1187,11 @@ $btnQPrev.Add_Click({ if ($script:QIndex -gt 0) { Show-QueueItem ($script:QIndex
 $btnQNext.Add_Click({ if ($script:QIndex -lt @($script:Queue).Count - 1) { Show-QueueItem ($script:QIndex + 1) } })
 $btnQRest.Add_Click({ Invoke-QueueRest })
 $btnQEnd.Add_Click({ Stop-Queue; Set-Status 'Lista cerrada.' })
+$cmbOutMode.Add_SelectedIndexChanged({
+    $script:Cfg.OutMode = $(if ($cmbOutMode.SelectedIndex -eq 1) { 'single' } else { 'platform' })
+    Save-Settings
+    Update-OutDir
+})
 $btnOut.Add_Click({
     $sd = Get-SdRoot
     $d = New-Object System.Windows.Forms.FolderBrowserDialog
@@ -1447,7 +1485,7 @@ function Show-Batch {
                 $logo = $a.Logo; $bg = $a.Bg; $icon = $a.Icon; $cover = $a.Cover; $src = @($a.Src)
 
                 $it.SubItems[3].Text = 'Creando CIA...'; [System.Windows.Forms.Application]::DoEvents()
-                $out = Get-OutFile $clean
+                $out = Get-OutFile $clean (Get-PlatformFolder $g.File $g.Core)
                 $r = Invoke-Build $sdRom $clean $bg $logo $icon ([bool]$chkTrans.Checked) $out $g.Core $g.File (Get-PlatformName (Get-ThumbSystem $g.File $g.Core)) $cover
                 $it.SubItems[3].Text = "Listo, $($r.Tid.Substring(8))" + $(if ($r.Status -eq 'moved') { ' (ID movido)' } elseif ($r.Status -eq 'update') { ' (actualizado)' } else { '' })
                 $it.ForeColor = [System.Drawing.Color]::DarkGreen

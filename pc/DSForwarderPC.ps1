@@ -54,12 +54,12 @@ if (-not ('FwdArt' -as [type])) {
 }
 
 # ---------------------------------------------------------------- settings
-$script:Cfg = @{ ApiKey = ''; AutoPick = $true; Sd = ''; Transparent = $true; CoverBanner = $false; Sound = ''; YanbfDir = ''; LastRomDir = ''; LastBatchDir = ''; OutDir = '' }
+$script:Cfg = @{ ApiKey = ''; AutoPick = $true; Sd = ''; Transparent = $true; CoverBanner = $false; Sound = ''; YanbfDir = ''; LastRomDir = ''; LastBatchDir = ''; OutDir = ''; OutMode = '' }
 $script:FirstRun = -not (Test-Path -LiteralPath $script:Settings)
 if (-not $script:FirstRun) {
     try {
         $j = Get-Content -LiteralPath $script:Settings -Raw | ConvertFrom-Json
-        foreach ($k in @('ApiKey', 'Sd', 'Sound', 'YanbfDir', 'LastRomDir', 'LastBatchDir', 'OutDir')) { if ($j.$k) { $script:Cfg[$k] = [string]$j.$k } }
+        foreach ($k in @('ApiKey', 'Sd', 'Sound', 'YanbfDir', 'LastRomDir', 'LastBatchDir', 'OutDir', 'OutMode')) { if ($j.$k) { $script:Cfg[$k] = [string]$j.$k } }
         foreach ($k in @('AutoPick', 'Transparent', 'CoverBanner')) { if ($null -ne $j.$k) { $script:Cfg[$k] = [bool]$j.$k } }
     } catch {}
 }
@@ -74,6 +74,13 @@ if (-not $script:Cfg.ApiKey) {
             if ($rj.OutDir -and -not $script:Cfg.OutDir) { $script:Cfg.OutDir = [string]$rj.OutDir }
         }
     } catch {}
+}
+# Output: one subfolder per platform (cias\GBA, cias\NES...) or one folder for
+# all. Before this setting the folder was chosen per platform by hand, so a
+# folder left on one platform ("SD:\cias\SNES") goes back to its parent.
+if (-not $script:Cfg.OutMode) {
+    $script:Cfg.OutMode = 'platform'
+    if ($script:Cfg.OutDir -match '^SD:\\cias\\(Atari|GB|GBC|GBA|NES|SNES|PSX|NDS)$') { $script:Cfg.OutDir = 'SD:\cias' }
 }
 function Save-Settings { $script:Cfg | ConvertTo-Json | Set-Content -LiteralPath $script:Settings -Encoding UTF8 }
 
@@ -588,10 +595,15 @@ $tip.SetToolTip($btnSoundDs, 'El sonido de arranque del DS (dsboot.wav de YANBF)
 $tip.SetToolTip($btnSoundNone, 'Sin sonido.')
 
 [void](New-Label 'Salida:' 12 502 50)
-$lblOut = New-Label '' 64 502 254
+$lblOut = New-Label '' 64 502 150
 $lblOut.AutoEllipsis = $true
+$cmbOutMode = Add-Ctl (New-Object System.Windows.Forms.ComboBox) 218 502 100 23
+$cmbOutMode.DropDownStyle = 'DropDownList'
+[void]$cmbOutMode.Items.AddRange(@('Por plataforma', 'Todo junto'))
+$cmbOutMode.SelectedIndex = $(if ($script:Cfg.OutMode -eq 'single') { 1 } else { 0 })
 $btnOut = New-Button 'Cambiar...' 322 500 76 26
 $tip.SetToolTip($btnOut, 'Carpeta donde se guardan los CIAs. Se recuerda (por defecto <SD>\cias).')
+$tip.SetToolTip($cmbOutMode, 'Por plataforma: cada CIA va a una subcarpeta (GBA, NES, SNES, PSX, NDS...). Todo junto: todos en la misma carpeta.')
 
 # The list of "Revisar uno por uno": hidden until it is in use.
 $btnQPrev = New-Button '<' 12 530 30 27
@@ -676,12 +688,13 @@ function Get-OutDir {
 }
 function Update-OutDir {
     $d = Get-OutDir
-    $lblOut.Text = $(if ($d) { $d } else { '(conecta la SD)' })
+    $lblOut.Text = $(if (-not $d) { '(conecta la SD)' } elseif ($script:Cfg.OutMode -eq 'platform') { "$d\<plataforma>" } else { $d })
     $tip.SetToolTip($lblOut, $lblOut.Text)
 }
-function Get-OutFile([string]$name) {
+function Get-OutFile([string]$name, [string]$platform = '') {
     $dir = Get-OutDir
     if (-not $dir) { throw 'No hay carpeta de salida: conecta la SD o elige una con "Cambiar...".' }
+    if ($script:Cfg.OutMode -eq 'platform' -and $platform) { $dir = Join-Path $dir $platform }
     if (-not (Test-Path -LiteralPath $dir)) { [void](New-Item -ItemType Directory -Path $dir) }
     $file = ($name -replace '[\\/:*?"<>|]', '').Trim()
     if (-not $file) { $file = 'forwarder' }
@@ -1002,7 +1015,7 @@ $btnBuild.Add_Click({
     $btnBuild.Enabled = $false
     $next = $false
     try {
-        $out = Get-OutFile (Get-CleanName $script:GameName)
+        $out = Get-OutFile (Get-CleanName $script:GameName) 'NDS'
         Set-Status 'Creando banner, icono y CIA...' 2
         $r = Invoke-DsBuild $script:Rom $name $txtPub.Text $script:Bg $script:Logo ([bool]$chkTrans.Checked) $script:Cover ([bool]$chkCoverBanner.Checked) $out
         $script:Installed = $null
@@ -1136,7 +1149,7 @@ function Invoke-QueueRest {
             $stem = [IO.Path]::GetFileNameWithoutExtension($q.File)
             Set-Status ("Creando {0} de {1}: {2}" -f $k, $todo.Count, $stem)
             try {
-                $out = Get-OutFile (Get-CleanName $stem)
+                $out = Get-OutFile (Get-CleanName $stem) 'NDS'
                 if ($q.Picks) {
                     $p = $q.Picks
                     $cover = $(if ($chkCoverBanner.Checked) { Get-LibretroArt 'Named_Boxarts' $stem } else { $null })
@@ -1172,6 +1185,11 @@ $btnQPrev.Add_Click({ if ($script:QIndex -gt 0) { Show-QueueItem ($script:QIndex
 $btnQNext.Add_Click({ if ($script:QIndex -lt @($script:Queue).Count - 1) { Show-QueueItem ($script:QIndex + 1) } })
 $btnQRest.Add_Click({ Invoke-QueueRest })
 $btnQEnd.Add_Click({ Stop-Queue; Set-Status 'Lista cerrada.' })
+$cmbOutMode.Add_SelectedIndexChanged({
+    $script:Cfg.OutMode = $(if ($cmbOutMode.SelectedIndex -eq 1) { 'single' } else { 'platform' })
+    Save-Settings
+    Update-OutDir
+})
 $btnOut.Add_Click({
     $sd = Get-SdRoot
     $d = New-Object System.Windows.Forms.FolderBrowserDialog
@@ -1329,7 +1347,7 @@ function Show-Batch {
                 $logo = $a.Logo; $bg = $a.Bg; $cover = $a.Cover; $src = @($a.Src)
 
                 $it.SubItems[3].Text = 'Creando CIA...'; [System.Windows.Forms.Application]::DoEvents()
-                $out = Get-OutFile $clean
+                $out = Get-OutFile $clean 'NDS'
                 $r = Invoke-DsBuild $file $name $txtPub.Text $bg $logo ([bool]$chkTrans.Checked) $cover ([bool]$chkCoverBanner.Checked) $out
                 $it.SubItems[3].Text = "Listo, v$($r.Version)" + $(if ($r.Status -eq 'update') { ' (reemplaza)' } elseif ($r.Status -eq 'new') { ' (nuevo)' } else { '' })
                 $it.ForeColor = [System.Drawing.Color]::DarkGreen

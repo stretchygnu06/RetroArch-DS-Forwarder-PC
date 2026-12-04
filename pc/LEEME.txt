@@ -33,6 +33,11 @@ USO
    Game Boy, Super Nintendo...). Puedes cambiarlo antes de crear el CIA.
 4. "Crear CIA". Se guarda directo en la carpeta de "Salida" (por defecto
    <SD>\cias\), sin preguntar. "Cambiar..." elige otra; se recuerda.
+   Junto a "Salida" eliges como se acomodan:
+   - "Por plataforma": cada CIA va a su subcarpeta: cias\GBA, cias\GB,
+     cias\GBC, cias\NES, cias\SNES, cias\PSX, cias\Atari (y cias\NDS en
+     DS Forwarder PC).
+   - "Todo junto": todos en la misma carpeta (por ejemplo cias\forwarders).
 5. En la 3DS: FBI > SD > cias > instala el CIA.
 
 PORTADAS DE LIBRETRO
