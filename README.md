@@ -170,10 +170,44 @@ patching the template: nothing of YANBF is needed on the PC.
   holds, on white, scaled to 48x48 with Pillow's bilinear filter.
   `host/test_ndsicon` checks it byte for byte against YANBF's Python code.
 
-What the console needs, once: YANBF's `bootstrap.cia` installed and the
-nds-bootstrap forwarder pack on the SD card. A 3DS program cannot start a DS
-game by itself; only a DSi-mode title such as that one can. Widescreen and
-the other per-game options are set in the forwarder pack's own menu, opened by
+### Setting up the console (once)
+
+DS forwarders need two things on the console besides the CIAs. Having
+nds-bootstrap through TWiLight Menu++ is not enough: forwarders use their own
+copy, in `sd:/_nds/ntr-forwarder/`.
+
+- **`bootstrap.cia`** from [YANBF](https://github.com/YANBForwarder/YANBF/releases).
+  A 3DS program cannot start a DS game by itself; only a DSi-mode title can.
+  The forwarder writes the game's path and jumps to this one.
+- **The DS Game Forwarder pack** from
+  [NTR_Forwarder](https://github.com/RocketRobz/NTR_Forwarder/releases): the
+  launcher and the copy of nds-bootstrap that `bootstrap.cia` starts.
+
+The easy way is [Universal-Updater](https://db.universal-team.net/3ds/universal-updater):
+
+1. Open Universal-Updater, search for **YANBF** and install its
+   *YANBF forwarder pack* entry. It downloads `bootstrap.cia` to `sd:/cias/`,
+   extracts the forwarder pack to the SD card root and adds `apfix.pck` and
+   `widescreen.pck` to `sd:/_nds/ntr-forwarder/`.
+2. Open FBI, go to *SD > cias* and install `bootstrap.cia`. It can be
+   deleted afterwards.
+
+By hand:
+
+1. Download `bootstrap.cia` from YANBF's releases and the
+   `DS.Game.Forwarder.pack.nds-bootstrap.7z` from NTR_Forwarder's releases.
+2. Extract the contents of the 7z's `for SD card root` folder to the root of
+   the SD card.
+3. Optional, for anti-piracy fixes and widescreen: from TWiLight Menu++'s
+   `3DS.7z`, copy `_nds/TWiLightMenu/extras/apfix.pck` and `widescreen.pck` to
+   `sd:/_nds/ntr-forwarder/`.
+4. Install `bootstrap.cia` with FBI.
+
+To update nds-bootstrap for the forwarders later, extract a newer forwarder
+pack over the old one (or update the entry in Universal-Updater). If a
+forwarder says `bootstrap.cia` is missing, step 1 or 4 was skipped; if it says
+`sdcard.nds not found`, the forwarder pack is missing. Widescreen and the
+other per-game options are set in the forwarder pack's own menu, opened by
 holding Y while the game starts.
 
 Title ids go to the same registry as the RetroArch forwarders
