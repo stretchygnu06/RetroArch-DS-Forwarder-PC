@@ -54,7 +54,7 @@ jobs:
         run: |
           set -eu
           mkdir -p "dist/RetroArch DS Forwarder PC"
-          cp pc/fwdgen-pc.exe pc/RetroArchForwarderPC.ps1 "pc/RetroArch Forwarder PC.bat" pc/DSForwarderPC.ps1 "pc/DS Forwarder PC.bat" pc/FwdArt.cs pc/Lang.ps1 pc/LEEME.txt pc/README.txt template/template.cia "dist/RetroArch DS Forwarder PC/"
+          cp pc/fwdgen-pc.exe pc/RetroArchForwarderPC.ps1 "pc/RetroArch Forwarder PC.bat" pc/DSForwarderPC.ps1 "pc/DS Forwarder PC.bat" pc/FwdArt.cs pc/Lang.ps1 pc/LEEME.txt pc/README.txt template/template.cia template/template-ds.cia "dist/RetroArch DS Forwarder PC/"
 
       - uses: actions/upload-artifact@v4
         with:

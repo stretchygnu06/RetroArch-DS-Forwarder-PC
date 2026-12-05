@@ -56,6 +56,14 @@ $script:EnText = @{
     'Iconos' = 'Icons'
     'Icono del juego' = 'Game icon'
     'YANBF:' = 'YANBF:'
+    'IDs YANBF:' = 'YANBF IDs:'
+    'Importar...' = 'Import...'
+    'Ninguno (opcional)' = 'None (optional)'
+    'Opcional: importa los IDs de tus forwarders hechos con YANBF (carpeta con ids_anteriores.txt), para instalar encima de ellos.' = 'Optional: imports the IDs of your forwarders made with YANBF (folder with ids_anteriores.txt), to install over them.'
+    'Solo hace falta si tienes forwarders hechos con YANBF.' = 'Only needed if you have forwarders made with YANBF.'
+    'Carpeta de YANBF con ids_anteriores.txt (YANBF-Windows\generator)' = 'YANBF folder with ids_anteriores.txt (YANBF-Windows\generator)'
+    'Esa carpeta no tiene ids_anteriores.txt.' = 'That folder has no ids_anteriores.txt.'
+    'No se pudo importar:' = 'Could not import:'
     'Carpeta...' = 'Folder...'
     'DS' = 'DS'
     'Sin' = 'None'
@@ -245,6 +253,8 @@ $script:EnPatterns = @(
     @('^se creara \.m3u \((\d+) discos\)$', '.m3u will be written ($1 discs)'),
     @('^otro formato de (.+)$', 'another format of $1'),
     @('^(\d+) juegos en ids_anteriores\.txt$', '$1 games in ids_anteriores.txt'),
+    @('^(\d+) juegos importados$', '$1 games imported'),
+    @('^IDs de YANBF importados: (\d+) juegos\.$', 'YANBF IDs imported: $1 games.'),
     @('^ROM: no se pudo leer$', 'ROM: could not be read'),
     @('^Transparente: (si|no)  Portada: (.+)  Sonido: por sistema$', 'Transparent: $1  Box art: $2  Sound: per system'),
     @('^Transparente: (si|no)   Portada como banner: (si|no)   Sonido: (.*)   Publisher: (.*)$', 'Transparent: $1   Box art banner: $2   Sound: $3   Publisher: $4')

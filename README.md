@@ -11,9 +11,8 @@ straight away. Two Windows tools, in English or Spanish:
 
 - **RetroArch Forwarder PC**: games of any RetroArch core, launched in
   **your installed RetroArch** with your own settings, overrides and saves.
-- **DS Forwarder PC**: Nintendo DS games, launched by nds-bootstrap through
-  [YANBF](https://github.com/YANBForwarder/YANBF)'s forwarder, with the same
-  banners. See [DS forwarders](#ds-forwarders).
+- **DS Forwarder PC**: Nintendo DS games, launched by nds-bootstrap, with the
+  same banners. See [DS forwarders](#ds-forwarders).
 
 The game stays on the SD card; the forwarder is a small CIA that only starts
 it. Everything is prepared on the PC, each picture chosen by eye, and the
@@ -54,7 +53,7 @@ Windows. The folder holds:
   (`README.txt` in English, `LEEME.txt` in Spanish), from `pc/`
 - `FwdArt.cs`, the image code both windows share, and `Lang.ps1`, their
   English texts
-- `DS Forwarder PC.bat` and `DSForwarderPC.ps1`, see
+- `DS Forwarder PC.bat`, `DSForwarderPC.ps1` and `template-ds.cia`, see
   [DS forwarders](#ds-forwarders)
 - `fwdgen-pc.exe`, see [Getting fwdgen-pc.exe](#getting-fwdgen-pcexe)
 - `template.cia`, from `template/`
@@ -156,33 +155,33 @@ to another title, then records it in the registry.
 ## DS forwarders
 
 **DS Forwarder PC** is a second window, in the same folder, for Nintendo DS
-games. The forwarder is [YANBF](https://github.com/YANBForwarder/YANBF)'s
-(nds-bootstrap): the CIA is built by YANBF's own `makerom.exe`,
-`forwarder.elf` and `build-cia.rsf`, taken from its `generator` folder. What
-changes is the banner and the SMDH, which `fwdgen-pc ds` writes:
+games. Its forwarder is `template/template-ds.cia`, whose program
+(`stub/ds/main.c`) does what [YANBF](https://github.com/YANBForwarder/YANBF)'s
+forwarder does: it writes the game's path where the nds-bootstrap forwarder
+pack reads it (`sd:/_nds/ntr-forwarder/path.txt`) and jumps to YANBF's
+`bootstrap.cia`. The CIA is built like a RetroArch one, by `fwdgen-pc build`
+patching the template: nothing of YANBF is needed on the PC.
 
-- the banner, the same as RetroArch Forwarder PC makes (SteamGridDB logo and
-  background, transparent, or the libretro box art), with YANBF's DS boot
-  sound by default;
-- the icon, taken from the ROM exactly as YANBF takes it: the DS icon, or the
-  first frame of the DSi animated one when its checksum holds, on white, scaled
-  to 48x48 with Pillow's bilinear filter. `host/test_ndsicon` checks it byte for
-  byte against YANBF's Python code.
+- The banner is the same as RetroArch Forwarder PC makes (SteamGridDB logo and
+  background, transparent, or the libretro box art), with the DS boot sound
+  when there is one.
+- The icon is taken from the ROM exactly as YANBF takes it (`--nds-icon`): the
+  DS icon, or the first frame of the DSi animated one when its checksum
+  holds, on white, scaled to 48x48 with Pillow's bilinear filter.
+  `host/test_ndsicon` checks it byte for byte against YANBF's Python code.
 
-What it needs:
+What the console needs, once: YANBF's `bootstrap.cia` installed and the
+nds-bootstrap forwarder pack on the SD card. A 3DS program cannot start a DS
+game by itself; only a DSi-mode title such as that one can. Widescreen and
+the other per-game options are set in the forwarder pack's own menu, opened by
+holding Y while the game starts.
 
-- YANBF for Windows (`YANBF-Windows.zip` from its releases), unzipped
-  anywhere near this folder: DS Forwarder PC finds its `generator` folder,
-  or you point to it with *Folder...*. Nothing of YANBF is redistributed here.
-- On the console, what YANBF itself asks for: the nds-bootstrap forwarder
-  pack on the SD card and YANBF's `bootstrap.cia` installed. Widescreen and
-  the other per-game options are set in the forwarder's own menu, opened by
-  holding Y while the game starts.
-
-Each game keeps the unique id it had in YANBF (`ids_anteriores.txt`), so the
-new CIA installs over the old one. A new game takes the next index after all
-those used (and `id.txt`), skipping ids held by installed titles, and is
-written back to both files so YANBF's own scripts keep agreeing. Versions
+Title ids go to the same registry as the RetroArch forwarders
+(`sdmc:/forwarders/registry.txt`), so the two windows never give one id to
+two games. Forwarders made before with YANBF keep theirs: its
+`ids_anteriores.txt` is imported once (*Import...*), the ids of the games
+found on the card are reserved in the registry (`fwdgen-pc reserve`), and the
+first new CIA takes the installed forwarder over (`build --adopt`). Versions
 start at 2.0.0, above YANBF's 1.6.3, and go up with each build.
 
 ## How the forwarder launches the game
@@ -298,7 +297,8 @@ needs [zig](https://ziglang.org) (`pip install ziglang`), which cross-compiles
 PowerShell script and needs no build.
 
 `template/template.cia` carries the forwarder itself, whose source is
-`stub/source/main.c`. After changing it, rebuild the template with
+`stub/source/main.c`; `template/template-ds.cia`, the DS one, from
+`stub/ds/main.c`. After changing it, rebuild the template with
 
 ```
 sh stub/build.sh

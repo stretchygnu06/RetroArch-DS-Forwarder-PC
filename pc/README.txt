@@ -131,18 +131,19 @@ DS FORWARDER PC (Nintendo DS games)
 ===================================
 
 A separate window, in this same folder, to build DS forwarders
-(nds-bootstrap, YANBF's) with this tool's banner: SteamGridDB logo and
-background, transparent banner or libretro box art. The icon is the
-game's own, taken from the ROM the way YANBF does.
+(nds-bootstrap) with this tool's banner: SteamGridDB logo and background,
+transparent banner or libretro box art. The icon is the game's own, taken
+from the ROM.
 
 OPENING IT
 - Double-click "DS Forwarder PC.bat".
-- It needs YANBF's "generator" folder (YANBF-Windows\generator): it uses
-  makerom.exe, data\forwarder.elf, data\build-cia.rsf and
-  data\dsboot.wav from there. It is looked for in nearby folders; if not
-  found, choose it with "Folder...".
-- The console needs the nds-bootstrap forwarder pack on the SD card and
-  YANBF's bootstrap.cia installed, as YANBF's own guide says.
+- template-ds.cia must be next to it. Nothing else is needed on the PC.
+
+ON THE CONSOLE (once)
+- YANBF's bootstrap.cia installed with FBI, and the nds-bootstrap
+  forwarder pack on the SD card (sd:/_nds/ntr-forwarder/). The 3DS can
+  only enter DS mode through a DSi title like that one: the forwarder
+  writes the game's path and jumps to it.
 
 USE
 1. Choose the SD card and "Choose game...": a .nds on the SD card.
@@ -150,19 +151,23 @@ USE
    "Nintendo DS". You can change both.
 3. Choose the logo and background on SteamGridDB, or local files, as in
    RetroArch Forwarder PC.
-4. "Sound": the DS boot sound by default (YANBF's dsboot.wav). "Choose..."
-   uses another WAV, "DS" goes back to the boot sound, "None" removes it.
+4. "Sound": the DS boot sound by default when you have it (copied from
+   YANBF when its IDs are imported). "Choose..." uses another WAV, "DS"
+   goes back to the boot sound, "None" removes it.
 5. "Build CIA". It is saved to the "Output" folder (<SD>\cias\ by
    default), without asking. Install it with FBI.
 
-IDS: IT INSTALLS OVER YOUR YANBF FORWARDER
-- Each game keeps the ID it had in YANBF (ids_anteriores.txt in the YANBF
-  folder), so the new CIA replaces the old one without uninstalling.
-- A new game takes the next free ID after all those used (and id.txt),
-  skipping those already installed on the SD card, and is written to
-  ids_anteriores.txt and id.txt: YANBF's .bat files keep working.
-- The version starts at 2.0.0 and goes up with each CIA
-  (versions-ds.txt), so the HOME Menu refreshes the icon and banner.
+IDS
+- IDs go to the same registry as RetroArch Forwarder PC
+  (sdmc:/forwarders/registry.txt), so the two windows never give the same
+  ID to two games.
+- If you made forwarders with YANBF, "Import..." (next to "YANBF IDs")
+  copies its ids_anteriores.txt to ids-yanbf.txt, in this folder, and its
+  dsboot.wav to sounds\. Those games keep their ID: the new CIA installs
+  over the old one. When the YANBF folder is nearby it is imported by
+  itself the first time. It is not needed after that.
+- The version starts at 2.0.0 and goes up with each CIA, so the HOME Menu
+  refreshes the icon and banner.
 
 LOCAL PICTURES (they come before SteamGridDB)
 - logos\<name>.png and covers\<name>.png, as in RetroArch Forwarder PC.

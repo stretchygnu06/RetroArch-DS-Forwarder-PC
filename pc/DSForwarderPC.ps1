@@ -6,12 +6,13 @@
   al estilo de RetroArch Forwarder PC (logo y fondo de SteamGridDB, banner
   transparente, portada de libretro) y el icono original del juego.
 
-  - El forwarder es el de YANBF (nds-bootstrap): se usan su forwarder.elf,
-    su build-cia.rsf y su makerom.exe, de la carpeta de YANBF.
+  - El forwarder sale de template-ds.cia (stub/ds/main.c): escribe la ruta
+    del juego para nds-bootstrap y salta al bootstrap.cia de YANBF, que se
+    instala una vez en la consola. No hace falta nada de YANBF en la PC.
   - El icono se saca de la ROM igual que lo hace YANBF.
-  - Cada juego conserva el ID que ya tenia en YANBF (ids_anteriores.txt), asi
-    el CIA nuevo se instala encima del viejo.
-  - El banner y el SMDH los arma fwdgen-pc.exe a partir de template.cia.
+  - Los IDs van en el mismo registro que RetroArch Forwarder PC
+    (sdmc:/forwarders/registry.txt). Los forwarders hechos antes con YANBF
+    conservan su ID: su ids_anteriores.txt se importa una vez.
 #>
 
 $ErrorActionPreference = 'Stop'
@@ -23,7 +24,7 @@ try { [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::
 
 $script:Root     = $PSScriptRoot
 $script:Cli      = Join-Path $script:Root 'fwdgen-pc.exe'
-$script:Template = Join-Path $script:Root 'template.cia'
+$script:Template = Join-Path $script:Root 'template-ds.cia'
 $script:CacheDir = Join-Path $script:Root 'cache'
 $script:Settings = Join-Path $script:Root 'settings-ds.json'
 $script:Versions = Join-Path $script:Root 'versions-ds.txt'
@@ -116,48 +117,70 @@ function Set-RememberedDir([string]$sd, [string]$dir, [string]$key) {
     }
 }
 
-# ---------------------------------------------------------------- YANBF
-# The folder that holds YANBF's makerom.exe and data\ (forwarder.elf, the
-# rsf, dsboot.wav), and its ids_anteriores.txt / id.txt.
-function Test-Yanbf([string]$dir) {
-    if (-not $dir) { return $false }
-    foreach ($f in @('makerom.exe', 'data\forwarder.elf', 'data\build-cia.rsf')) {
-        if (-not (Test-Path -LiteralPath (Join-Path $dir $f))) { return $false }
-    }
-    return $true
+# ---------------------------------------------------------------- YANBF ids
+# Forwarders made before with YANBF keep their unique ids. Its
+# ids_anteriores.txt ("Game (USA).nds|index") is imported once into
+# ids-yanbf.txt, next to this program, with its dsboot.wav; YANBF is not
+# needed on the PC after that. Its banners\ folder, when known, still gives
+# pictures.
+$script:IdsFile = Join-Path $script:Root 'ids-yanbf.txt'
+$script:BootWav = Join-Path $script:Root 'sounds\dsboot.wav'
+$script:CoreField = 'sdmc:/_nds/ntr-forwarder/path.txt'   # unused by the DS stub
+
+function Test-YanbfDir([string]$dir) {
+    return [bool]($dir -and (Test-Path -LiteralPath (Join-Path $dir 'ids_anteriores.txt')))
 }
-function Find-Yanbf {
-    if (Test-Yanbf $script:Cfg.YanbfDir) { return $script:Cfg.YanbfDir }
+function Find-YanbfDir {
+    if (Test-YanbfDir $script:Cfg.YanbfDir) { return $script:Cfg.YanbfDir }
     try {
-        $hits = Get-ChildItem -LiteralPath (Split-Path -Parent $script:Root) -Filter 'makerom.exe' -Recurse -Depth 3 -File -ErrorAction SilentlyContinue
-        foreach ($h in $hits) { if (Test-Yanbf $h.DirectoryName) { return $h.DirectoryName } }
+        $hits = Get-ChildItem -LiteralPath (Split-Path -Parent $script:Root) -Filter 'ids_anteriores.txt' -Recurse -Depth 3 -File -ErrorAction SilentlyContinue
+        foreach ($h in $hits) { return $h.DirectoryName }
     } catch {}
     return $null
+}
+
+# Copies YANBF's ids (adding games not yet in the copy) and its boot sound.
+# Returns how many games the copy has.
+function Import-Yanbf([string]$dir) {
+    $have = @{}
+    $lines = New-Object System.Collections.ArrayList
+    if (Test-Path -LiteralPath $script:IdsFile) {
+        foreach ($l in [IO.File]::ReadAllLines($script:IdsFile)) {
+            $i = $l.LastIndexOf('|'); if ($i -le 0) { continue }
+            $have[$l.Substring(0, $i).Trim().ToLowerInvariant()] = $true; [void]$lines.Add($l)
+        }
+    }
+    foreach ($l in [IO.File]::ReadAllLines((Join-Path $dir 'ids_anteriores.txt'))) {
+        $i = $l.LastIndexOf('|'); if ($i -le 0) { continue }
+        $k = $l.Substring(0, $i).Trim().ToLowerInvariant()
+        if (-not $have.ContainsKey($k)) { $have[$k] = $true; [void]$lines.Add($l.Trim()) }
+    }
+    [IO.File]::WriteAllLines($script:IdsFile, [string[]]$lines, (New-Object Text.UTF8Encoding($false)))
+    $wav = Join-Path $dir 'data\dsboot.wav'
+    if ((Test-Path -LiteralPath $wav) -and -not (Test-Path -LiteralPath $script:BootWav)) {
+        $sd = Split-Path -Parent $script:BootWav
+        if (-not (Test-Path -LiteralPath $sd)) { [void](New-Item -ItemType Directory -Path $sd) }
+        Copy-Item -LiteralPath $wav -Destination $script:BootWav
+    }
+    $script:Cfg.YanbfDir = $dir; Save-Settings
+    Write-Log "IDs de YANBF importados de $dir ($($lines.Count) juegos)"
+    return $lines.Count
 }
 
 # index -> unique id, the way YANBF's generator turns id.txt into one.
 function Get-Uid([int]$index) { return $script:UidBase + $index + 1 }
 function Get-TidText([int]$uid) { return ('00040000{0:X8}' -f ($uid * 256)) }
 
-# ids_anteriores.txt: "Game (USA).nds|index", one game per line.
 function Read-YanbfIds {
     $o = @{ Map = @{}; Max = -1 }
-    $dir = $script:Cfg.YanbfDir
-    $f = Join-Path $dir 'ids_anteriores.txt'
-    if (Test-Path -LiteralPath $f) {
-        foreach ($line in [IO.File]::ReadAllLines($f)) {
-            $i = $line.LastIndexOf('|')
-            if ($i -le 0) { continue }
-            $n = 0
-            if (-not [int]::TryParse($line.Substring($i + 1).Trim(), [ref]$n)) { continue }
-            $o.Map[$line.Substring(0, $i).Trim().ToLowerInvariant()] = $n
-            if ($n -gt $o.Max) { $o.Max = $n }
-        }
-    }
-    $t = Join-Path $dir 'id.txt'
-    if (Test-Path -LiteralPath $t) {
+    if (-not (Test-Path -LiteralPath $script:IdsFile)) { return $o }
+    foreach ($line in [IO.File]::ReadAllLines($script:IdsFile)) {
+        $i = $line.LastIndexOf('|')
+        if ($i -le 0) { continue }
         $n = 0
-        if ([int]::TryParse(([IO.File]::ReadAllText($t)).Trim(), [ref]$n) -and $n -gt $o.Max) { $o.Max = $n }
+        if (-not [int]::TryParse($line.Substring($i + 1).Trim(), [ref]$n)) { continue }
+        $o.Map[$line.Substring(0, $i).Trim().ToLowerInvariant()] = $n
+        if ($n -gt $o.Max) { $o.Max = $n }
     }
     return $o
 }
@@ -178,61 +201,69 @@ function Get-Installed([string]$sd) {
     return ,$set
 }
 
-# A game keeps its YANBF index. A new one takes the next index after all those
-# in use, skipping any id an installed title already holds.
-function Get-DsId([string]$fileName, $ids, $installed) {
-    $key = $fileName.ToLowerInvariant()
-    if ($ids.Map.ContainsKey($key)) {
-        $idx = [int]$ids.Map[$key]
-        $uid = Get-Uid $idx
-        $low = ('{0:x8}' -f ($uid * 256))
-        return @{ Index = $idx; Uid = $uid; Tid = (Get-TidText $uid); Status = $(if ($installed.Contains($low)) { 'update' } else { 'known' }) }
-    }
-    $idx = $ids.Max + 1
-    while ($true) {
-        $uid = Get-Uid $idx
-        if ($uid -gt $script:UidLast) { throw 'No quedan IDs libres en el rango de YANBF.' }
-        if (-not $installed.Contains(('{0:x8}' -f ($uid * 256)))) { break }
-        $idx++
-    }
-    return @{ Index = $idx; Uid = $uid; Tid = (Get-TidText $uid); Status = 'new' }
+# "E:\Nintendo DS Roms\Game.nds" -> "sdmc:/Nintendo DS Roms/Game.nds"
+function Get-SdRom([string]$romFile) {
+    $sd = Get-SdRoot
+    return 'sdmc:' + $romFile.Substring($sd.Length).Replace('\', '/').Normalize([Text.NormalizationForm]::FormC)
 }
 
-# Records a new game in ids_anteriores.txt and moves id.txt past it, so
-# YANBF's own .bat files keep agreeing with this app.
-function Save-DsId([string]$fileName, [int]$idx, $ids) {
-    $dir = $script:Cfg.YanbfDir
-    $key = $fileName.ToLowerInvariant()
-    if (-not $ids.Map.ContainsKey($key)) {
-        $f = Join-Path $dir 'ids_anteriores.txt'
-        $sep = ''
-        if (Test-Path -LiteralPath $f) {
-            $bytes = [IO.File]::ReadAllBytes($f)
-            if ($bytes.Length -and $bytes[-1] -ne 10) { $sep = "`r`n" }
-        }
-        [IO.File]::AppendAllText($f, "$sep$fileName|$idx`r`n", (New-Object Text.UTF8Encoding($false)))
-        $ids.Map[$key] = $idx
+# The title id of a game, from the shared registry (as RetroArch Forwarder PC
+# does), else the one it had in YANBF, else a free one. Adopt: the YANBF id is
+# taken over although its forwarder is installed and not registered yet.
+function Get-DsId([string]$romFile) {
+    $sd = Get-SdRoot
+    $r = Invoke-Cli ("tid --sd {0} --rom {1}" -f (Q $sd), (Q (Get-SdRom $romFile)))
+    if ($r.ERROR -or -not $r.TID) { throw "Title ID: $(if ($r.ERROR) { $r.ERROR } else { 'sin respuesta' })" }
+    if ($r.STATUS -eq 'update') { return @{ Tid = $r.TID; Status = 'update'; Adopt = $false; Installed = $r.INSTALLED } }
+    $key = [IO.Path]::GetFileName($romFile).ToLowerInvariant()
+    if ($script:Ids -and $script:Ids.Map.ContainsKey($key)) {
+        return @{ Tid = (Get-TidText (Get-Uid ([int]$script:Ids.Map[$key]))); Status = 'yanbf'; Adopt = $true; Installed = $r.INSTALLED }
     }
-    if ($idx -gt $ids.Max) {
-        $ids.Max = $idx
-        [IO.File]::WriteAllText((Join-Path $dir 'id.txt'), "$idx`r`n", (New-Object Text.UTF8Encoding($false)))
-    }
+    return @{ Tid = $r.TID; Status = 'new'; Adopt = $false; Installed = $r.INSTALLED }
 }
 
-# Title versions: each build goes one up, so the HOME menu drops its cached
-# icon and banner. YANBF built 1.6.3; this app starts at 2.0.0.
-function Get-NextVersion([int]$uid) {
+# Writes the YANBF ids of the games found on the card into the shared
+# registry, so RetroArch Forwarder PC never gives one of them to another game.
+function Register-YanbfIds {
+    $sd = Get-SdRoot
+    if (-not $sd -or -not $script:Ids -or -not $script:Ids.Map.Count -or $script:Registered -eq $sd) { return }
+    $script:Registered = $sd
+    $reg = @{}
+    $rf = "$sd\forwarders\registry.txt"
+    if (Test-Path -LiteralPath $rf) {
+        foreach ($l in [IO.File]::ReadAllLines($rf)) { $i = $l.IndexOf('|'); if ($i -gt 0) { $reg[$l.Substring($i + 1).Trim().ToLowerInvariant()] = $true } }
+    }
+    $n = 0
+    $files = @(Get-ChildItem -LiteralPath "$sd\" -Filter '*.nds' -File -Recurse -Depth 2 -ErrorAction SilentlyContinue |
+               Where-Object { $_.FullName -notlike "$sd\Nintendo 3DS\*" })
+    foreach ($f in $files) {
+        $key = $f.Name.ToLowerInvariant()
+        if (-not $script:Ids.Map.ContainsKey($key)) { continue }
+        $sdRom = Get-SdRom $f.FullName
+        if ($reg.ContainsKey($sdRom.ToLowerInvariant())) { continue }
+        $r = Invoke-Cli ("reserve --sd {0} --rom {1} --tid {2}" -f (Q $sd), (Q $sdRom), (Get-TidText (Get-Uid ([int]$script:Ids.Map[$key]))))
+        if ($r.STATUS -eq 'reserved') { $n++ }
+        [System.Windows.Forms.Application]::DoEvents()
+    }
+    if ($n) { Write-Log "IDs de YANBF anotados en el registro: $n" }
+}
+
+# Title versions, also kept here: the first CIA of a game YANBF built (1.6.3)
+# starts at 2.0.0, and each one goes one up, so the HOME menu drops its cached
+# icon and banner. fwdgen-pc keeps the same count on the card.
+function Get-NextVersion([string]$tid) {
+    $key = $tid.Substring(9, 5)
     $v = 2047
     if (Test-Path -LiteralPath $script:Versions) {
         foreach ($line in [IO.File]::ReadAllLines($script:Versions)) {
             $p = $line.Split('|')
-            if ($p.Count -eq 2 -and $p[0] -eq ('{0:X5}' -f $uid)) { $n = 0; if ([int]::TryParse($p[1], [ref]$n) -and $n -gt $v) { $v = $n } }
+            if ($p.Count -eq 2 -and $p[0] -eq $key) { $n = 0; if ([int]::TryParse($p[1], [ref]$n) -and $n -gt $v) { $v = $n } }
         }
     }
     return [Math]::Min($v + 1, 65535)
 }
-function Save-Version([int]$uid, [int]$v) {
-    Add-Content -LiteralPath $script:Versions -Value ('{0:X5}|{1}' -f $uid, $v) -Encoding ASCII
+function Save-Version([string]$tid, [int]$v) {
+    Add-Content -LiteralPath $script:Versions -Value ('{0}|{1}' -f $tid.Substring(9, 5), $v) -Encoding ASCII
 }
 
 # ---------------------------------------------------------------- state
@@ -242,7 +273,7 @@ $script:Logo = $null; $script:Bg = $null
 $script:LogoIsLocal = $false; $script:BgIsLocal = $false
 $script:Cover = $null; $script:CoverTried = $false
 $script:IconBmp = $null
-$script:Ids = $null; $script:Installed = $null
+$script:Ids = $null; $script:Installed = $null; $script:Registered = $null
 
 # ---------------------------------------------------------------- helpers
 function Q([string]$s) { '"' + $s + '"' }
@@ -431,6 +462,7 @@ function Use-Alpha([bool]$transparent, [string]$logo, [string]$cover, [bool]$cov
 function Get-Sound {
     if ($script:Cfg.Sound -eq 'none') { return $null }
     if ($script:Cfg.Sound -and (Test-Path -LiteralPath $script:Cfg.Sound)) { return $script:Cfg.Sound }
+    if (Test-Path -LiteralPath $script:BootWav) { return $script:BootWav }
     if ($script:Cfg.YanbfDir) {
         $p = Join-Path $script:Cfg.YanbfDir 'data\dsboot.wav'
         if (Test-Path -LiteralPath $p) { return $p }
@@ -439,69 +471,47 @@ function Get-Sound {
 }
 
 # ---------------------------------------------------------------- build
-# Builds one CIA. Returns @{ Tid; Version; Status } or throws.
+# Builds one CIA from template-ds.cia. Returns @{ Tid; Version; Status } or throws.
 function Invoke-DsBuild([string]$romFile, [string]$name, [string]$publisher, [string]$bg, [string]$logo,
                         [bool]$transparent, [string]$cover, [bool]$coverBanner, [string]$out) {
     $sd = Get-SdRoot
-    $ydir = $script:Cfg.YanbfDir
-    if (-not (Test-Yanbf $ydir)) { throw 'No encuentro la carpeta de YANBF (makerom.exe y data\forwarder.elf).' }
     if (-not $romFile.StartsWith("$sd\", [StringComparison]::OrdinalIgnoreCase)) { throw "El juego tiene que estar en la SD ($sd)." }
-
-    # What nds-bootstrap opens, as YANBF writes it: "sd:/folder/Game.nds".
-    $sdPath = 'sd:' + $romFile.Substring($sd.Length).Replace('\', '/').Normalize([Text.NormalizationForm]::FormC)
-    if ([Text.Encoding]::UTF8.GetByteCount($sdPath) -gt 255) { throw 'La ruta del juego es demasiado larga.' }
-
-    $info = Invoke-Cli ("ndsinfo --rom {0}" -f (Q $romFile))
-    if ($info.ERROR -or -not $info.GAMECODE) { throw "ROM: $(if ($info.ERROR) { $info.ERROR } else { 'no se pudo leer' })" }
+    $sdRom = Get-SdRom $romFile
+    if ([Text.Encoding]::UTF8.GetByteCount($sdRom) -gt 255) { throw 'La ruta del juego es demasiado larga.' }
 
     if (-not $script:Ids) { $script:Ids = Read-YanbfIds }
-    if (-not $script:Installed) { $script:Installed = Get-Installed $sd }
-    $fileName = [IO.Path]::GetFileName($romFile)
-    $id = Get-DsId $fileName $script:Ids $script:Installed
-    $ver = Get-NextVersion $id.Uid
+    Register-YanbfIds
+    $id = Get-DsId $romFile
+    $minVer = Get-NextVersion $id.Tid
 
     $work = Join-Path $env:TEMP 'dsfpc_build'
     if (Test-Path -LiteralPath $work) { Remove-Item -LiteralPath $work -Recurse -Force }
-    [void](New-Item -ItemType Directory -Path (Join-Path $work 'romfs'))
-    [IO.File]::WriteAllText((Join-Path $work 'romfs\path.txt'), $sdPath, (New-Object Text.UTF8Encoding($false)))
-
+    [void](New-Item -ItemType Directory -Path $work)
     $png = Join-Path $work 'banner.png'
     $hasArt = New-DsBanner $bg $logo $transparent $cover $coverBanner $png
     $name = ($name -replace '"', '').Trim()
     $publisher = ($publisher -replace '"', '').Trim()
     if (-not $publisher) { $publisher = 'Nintendo DS' }
-    $cargs = "ds --template {0} --rom {1} --name {2} --publisher {3} --banner-out {4} --smdh-out {5}" -f `
-        (Q $script:Template), (Q $romFile), (Q $name), (Q $publisher), (Q (Join-Path $work 'banner.bin')), (Q (Join-Path $work 'icon.smdh'))
+
+    $cargs = "build --sd {0} --template {1} --rom {2} --core {3} --name {4} --publisher {5} --tid {6} --nds-icon {7} --min-version {8} --out {9}" -f `
+        (Q $sd), (Q $script:Template), (Q $sdRom), (Q $script:CoreField), (Q $name), (Q $publisher), $id.Tid, (Q $romFile), $minVer, (Q $out)
+    if ($id.Adopt) { $cargs += ' --adopt' }
     if ($hasArt) {
         $cargs += " --banner $(Q $png)"
         if (Use-Alpha $transparent $logo $cover $coverBanner) { $cargs += ' --transparent' }
     }
     $sound = Get-Sound
     if ($sound) { $cargs += " --sound $(Q $sound)" }
+    $dir = Split-Path -Parent $out
+    if (-not (Test-Path -LiteralPath $dir)) { [void](New-Item -ItemType Directory -Path $dir) }
     $r = Invoke-Cli $cargs
     if ($r.ExitCode -ne 0 -or -not $r.OK) {
         throw "fwdgen-pc: $(if ($r.ERROR) { $r.ERROR } elseif ($r.STDERR) { $r.STDERR } else { "codigo $($r.ExitCode)" })"
     }
-
-    # makerom, with the arguments of YANBF's generator. Its title is only the
-    # internal process name: plain ASCII is enough.
-    $title = (($name -replace '[^A-Za-z0-9 \-]', '') -replace '\s+', ' ').Trim()
-    if (-not $title) { $title = $info.GAMECODE }
-    $code = ($info.GAMECODE -replace '[^A-Za-z0-9]', '0')
-    $major = $ver -shr 10; $minor = ($ver -shr 4) -band 63; $micro = $ver -band 15
-    $margs = ('-f cia -target t -exefslogo -rsf {0} -elf {1} -banner banner.bin -icon icon.smdh -DAPP_ROMFS=romfs ' +
-              '-major {2} -minor {3} -micro {4} -DAPP_VERSION_MAJOR={2} -o {5} -DAPP_PRODUCT_CODE=CTR-H-{6} -DAPP_TITLE={7} -DAPP_UNIQUE_ID=0x{8:X5}') -f `
-        (Q (Join-Path $ydir 'data\build-cia.rsf')), (Q (Join-Path $ydir 'data\forwarder.elf')), $major, $minor, $micro, (Q $out), $code, (Q $title), $id.Uid
-    Remove-Item -LiteralPath $out -ErrorAction SilentlyContinue
-    $m = Invoke-Exe (Join-Path $ydir 'makerom.exe') $margs $work
-    if ($m.ExitCode -ne 0 -or -not (Test-Path -LiteralPath $out)) {
-        $why = (($m.Err + "`n" + $m.Out).Trim() -split "`r?`n" | Select-Object -Last 3) -join ' '
-        throw "makerom: $(if ($why) { $why } else { "codigo $($m.ExitCode)" })"
-    }
-
-    Save-DsId $fileName $id.Index $script:Ids
-    Save-Version $id.Uid $ver
-    return @{ Tid = $id.Tid; Version = ('{0}.{1}.{2}' -f $major, $minor, $micro); Status = $id.Status }
+    $ver = [int]$r.VERSION
+    Save-Version $id.Tid $ver
+    if ($script:Installed) { [void]$script:Installed.Add($id.Tid.Substring(8).ToLowerInvariant()) }
+    return @{ Tid = $id.Tid; Version = ('{0}.{1}.{2}' -f ($ver -shr 10), (($ver -shr 4) -band 63), ($ver -band 15)); Status = $id.Status }
 }
 
 # ---------------------------------------------------------------- GUI
@@ -589,11 +599,11 @@ $tip.SetToolTip($btnBatch, (T ('Crea los CIAs de todos los .nds de una carpeta d
 $lblRom = New-Label 'Ningun juego seleccionado' 262 282 136
 $lblRom.AutoEllipsis = $true
 
-[void](New-Label 'YANBF:' 12 314 90)
+[void](New-Label 'IDs YANBF:' 12 314 90)
 $lblYanbf = New-Label '' 105 314 205
 $lblYanbf.AutoEllipsis = $true
-$btnYanbf = New-Button 'Carpeta...' 314 312 84 26
-$tip.SetToolTip($btnYanbf, (T ('La carpeta "generator" de YANBF: la que tiene makerom.exe, data\forwarder.elf e ids_anteriores.txt.')))
+$btnYanbf = New-Button 'Importar...' 314 312 84 26
+$tip.SetToolTip($btnYanbf, (T ('Opcional: importa los IDs de tus forwarders hechos con YANBF (carpeta con ids_anteriores.txt), para instalar encima de ellos.')))
 
 [void](New-Label 'Nombre:' 12 346 90)
 $txtName = New-TextBox 105 346 290 ''
@@ -748,22 +758,26 @@ function Refresh-Sd {
 }
 
 function Update-Yanbf {
-    $dir = Find-Yanbf
-    if ($dir) {
-        $script:Cfg.YanbfDir = $dir; Save-Settings
-        $script:Ids = Read-YanbfIds
-        $lblYanbf.Text = (T ($dir)); $lblYanbf.ForeColor = [System.Drawing.Color]::Green
-        $tip.SetToolTip($lblYanbf, (T ("$dir`n$($script:Ids.Map.Count) juegos en ids_anteriores.txt")))
+    # First run: import YANBF's ids by itself when it is in a nearby folder.
+    if (-not (Test-Path -LiteralPath $script:IdsFile)) {
+        $dir = Find-YanbfDir
+        if ($dir) { try { [void](Import-Yanbf $dir) } catch { Write-Log "Importar YANBF: $($_.Exception.Message)" } }
+    }
+    $script:Ids = Read-YanbfIds
+    $script:Registered = $null
+    if ($script:Ids.Map.Count) {
+        $lblYanbf.Text = (T ("$($script:Ids.Map.Count) juegos importados")); $lblYanbf.ForeColor = [System.Drawing.Color]::Green
+        $tip.SetToolTip($lblYanbf, (T ($script:IdsFile)))
     } else {
-        $lblYanbf.Text = (T ('No encontrada: elige la carpeta')); $lblYanbf.ForeColor = [System.Drawing.Color]::DarkRed
-        $script:Ids = $null
+        $lblYanbf.Text = (T ('Ninguno (opcional)')); $lblYanbf.ForeColor = [System.Drawing.Color]::DimGray
+        $tip.SetToolTip($lblYanbf, (T ('Solo hace falta si tienes forwarders hechos con YANBF.')))
     }
 }
 
 function Update-Sound {
     $p = Get-Sound
     if ($p) {
-        $isDs = $script:Cfg.YanbfDir -and ($p -eq (Join-Path $script:Cfg.YanbfDir 'data\dsboot.wav'))
+        $isDs = ($p -eq $script:BootWav) -or ($script:Cfg.YanbfDir -and ($p -eq (Join-Path $script:Cfg.YanbfDir 'data\dsboot.wav')))
         $lblSound.Text = (T ($(if ($isDs) { 'Arranque de DS' } else { [IO.Path]::GetFileName($p) })))
         $lblSound.ForeColor = [System.Drawing.SystemColors]::ControlText
         $tip.SetToolTip($lblSound, (T ($p)))
@@ -778,15 +792,14 @@ function Update-Tid {
     $lblTid.Text = (T ('-')); $lblTidInfo.Text = (T (''))
     $sd = Get-SdRoot
     if (-not $sd -or -not $script:Rom) { return }
-    if (-not $script:Ids) { $lblTidInfo.Text = (T ('Falta la carpeta de YANBF.')); $lblTidInfo.ForeColor = [System.Drawing.Color]::DarkRed; return }
     try {
-        if (-not $script:Installed) { $script:Installed = Get-Installed $sd }
-        $id = Get-DsId ([IO.Path]::GetFileName($script:Rom)) $script:Ids $script:Installed
+        Register-YanbfIds
+        $id = Get-DsId $script:Rom
         $lblTid.Text = (T ($id.Tid))
         switch ($id.Status) {
-            'update' { $lblTidInfo.Text = (T ('Mismo ID que su forwarder de YANBF: el CIA lo reemplaza.')); $lblTidInfo.ForeColor = [System.Drawing.Color]::RoyalBlue }
-            'known'  { $lblTidInfo.Text = (T ('Mismo ID que tenia en YANBF (no esta instalado ahora).')); $lblTidInfo.ForeColor = [System.Drawing.Color]::RoyalBlue }
-            default  { $lblTidInfo.Text = (T ("Juego nuevo: ID libre. $($script:Installed.Count) titulos revisados en la SD.")); $lblTidInfo.ForeColor = [System.Drawing.Color]::Green }
+            'update' { $lblTidInfo.Text = (T ('Este juego ya tiene forwarder: el CIA lo actualiza.')); $lblTidInfo.ForeColor = [System.Drawing.Color]::RoyalBlue }
+            'yanbf'  { $lblTidInfo.Text = (T ('Mismo ID que su forwarder de YANBF: el CIA lo reemplaza.')); $lblTidInfo.ForeColor = [System.Drawing.Color]::RoyalBlue }
+            default  { $lblTidInfo.Text = (T ("Juego nuevo: ID libre. $($id.Installed) titulos revisados en la SD.")); $lblTidInfo.ForeColor = [System.Drawing.Color]::Green }
         }
     } catch { $lblTidInfo.Text = (T ("Error: $($_.Exception.Message)")); $lblTidInfo.ForeColor = [System.Drawing.Color]::DarkRed }
 }
@@ -922,12 +935,13 @@ $cmbSd.Add_SelectedIndexChanged({
 })
 $btnYanbf.Add_Click({
     $d = New-Object System.Windows.Forms.FolderBrowserDialog
-    $d.Description = (T ('Carpeta "generator" de YANBF (con makerom.exe y data\forwarder.elf)'))
+    $d.Description = (T ('Carpeta de YANBF con ids_anteriores.txt (YANBF-Windows\generator)'))
     if ($script:Cfg.YanbfDir) { $d.SelectedPath = $script:Cfg.YanbfDir }
     if ($d.ShowDialog() -ne 'OK') { return }
-    if (-not (Test-Yanbf $d.SelectedPath)) { Show-Error 'Esa carpeta no tiene makerom.exe, data\forwarder.elf y data\build-cia.rsf.'; return }
-    $script:Cfg.YanbfDir = $d.SelectedPath; Save-Settings
+    if (-not (Test-YanbfDir $d.SelectedPath)) { Show-Error 'Esa carpeta no tiene ids_anteriores.txt.'; return }
+    try { $n = Import-Yanbf $d.SelectedPath } catch { Show-Error "No se pudo importar:`n$($_.Exception.Message)"; return }
     Update-Yanbf; Update-Sound; Update-Tid
+    Set-Status "IDs de YANBF importados: $n juegos."
 })
 
 $btnSound.Add_Click({
@@ -1034,7 +1048,6 @@ $btnRom.Add_Click({
 
 $btnBuild.Add_Click({
     if (-not $script:Rom) { [void][System.Windows.Forms.MessageBox]::Show((T ('Primero elige un juego de la SD.'))); return }
-    if (-not $script:Ids) { Show-Error 'Falta la carpeta de YANBF: dale a "Carpeta..." y elige su carpeta generator.'; return }
     $name = ($txtName.Text -replace '"', '').Trim()
     if (-not $name) { Show-Error 'Escribe un nombre para el juego.'; return }
 
@@ -1235,8 +1248,7 @@ $btnOut.Add_Click({
 function Show-Batch {
     $sd = Get-SdRoot
     if (-not $sd) { Show-Error 'Primero conecta la SD de tu 3DS y dale a Actualizar.'; return }
-    if (-not $script:Ids) { Show-Error 'Falta la carpeta de YANBF: dale a "Carpeta..." y elige su carpeta generator.'; return }
-    if (-not $script:Installed) { $script:Installed = Get-Installed $sd }
+    Register-YanbfIds
 
     $bf = New-Object System.Windows.Forms.Form
     $bf.Text = (T ('Crear CIAs de varios juegos de DS'))
@@ -1299,11 +1311,11 @@ function Show-Batch {
             foreach ($f in $files) {
                 $it = New-Object System.Windows.Forms.ListViewItem((Get-CleanName $f.BaseName))
                 [void]$it.SubItems.Add((T ($f.FullName.Substring($txtDir.Text.TrimEnd('\').Length).TrimStart('\'))))
-                $id = Get-DsId $f.Name $script:Ids $script:Installed
+                $id = Get-DsId $f.FullName
                 # A new game's id is only known when it is built, after the others.
                 [void]$it.SubItems.Add((T ($(if ($id.Status -eq 'new') { '-' } else { $id.Tid.Substring(8) }))))
                 $has = $id.Status -ne 'new'
-                [void]$it.SubItems.Add((T ($(if ($id.Status -eq 'update') { 'tiene forwarder (instalado)' } elseif ($has) { 'tenia ID en YANBF' } else { 'nuevo' }))))
+                [void]$it.SubItems.Add((T ($(if ($id.Status -eq 'update') { 'ya tiene forwarder' } elseif ($has) { 'tenia ID en YANBF' } else { 'nuevo' }))))
                 $it.Tag = $f.FullName
                 $it.Checked = -not ($has -and $chkSkip.Checked)
                 [void]$lv.Items.Add($it)
@@ -1376,7 +1388,7 @@ function Show-Batch {
                 $it.SubItems[3].Text = (T ('Creando CIA...')); [System.Windows.Forms.Application]::DoEvents()
                 $out = Get-OutFile $clean 'NDS'
                 $r = Invoke-DsBuild $file $name $txtPub.Text $bg $logo ([bool]$chkTrans.Checked) $cover ([bool]$chkCoverBanner.Checked) $out
-                $it.SubItems[3].Text = (T ("Listo, v$($r.Version)" + $(if ($r.Status -eq 'update') { ' (reemplaza)' } elseif ($r.Status -eq 'new') { ' (nuevo)' } else { '' })))
+                $it.SubItems[3].Text = (T ("Listo, v$($r.Version)" + $(if ($r.Status -ne 'new') { ' (reemplaza)' } else { ' (nuevo)' })))
                 $it.ForeColor = [System.Drawing.Color]::DarkGreen
                 $it.Checked = $false
                 if ($src) { $it.ToolTipText = $src -join ', ' }

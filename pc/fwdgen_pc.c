@@ -7,6 +7,8 @@
 //                   --icon icon.png --banner banner.png [--transparent]
 //                   [--sound jingle.wav]
 //                   --out Game.cia
+//                   [--adopt] [--min-version N] [--nds-icon Game.nds]
+//   fwdgen-pc reserve --sd E: --rom sdmc:/... --tid 000400000FF40100
 //   fwdgen-pc ndsinfo --rom Game.nds [--icon-bmp icon.bmp]
 //   fwdgen-pc ds    --template template.cia --rom Game.nds --name "Game"
 //                   [--publisher ...] [--banner banner.png [--transparent]]
@@ -327,6 +329,8 @@ static int parseTid(const char* s, uint64_t* tid)
 	return idInRange(*tid);
 }
 
+static int readNds(const char* path, uint8_t hdr[NDS_HEADER_SIZE], uint8_t banner[NDS_BANNER_MAX], size_t* blen);
+
 static int cmdBuild(int argc, char** argv)
 {
 	const char* sd = arg(argc, argv, "--sd");
@@ -363,7 +367,10 @@ static int cmdBuild(int argc, char** argv)
 	// Checked again here, not only in the GUI: the id must still be ours.
 	// No titles at all means the wrong drive: better to stop than to guess.
 	if (!loadSd(sd)) { printf("ERROR=no titles found under %s\\Nintendo 3DS\n", sd); return 3; }
-	if (isInstalled(tid) && !(idRegistryFind(s_registry, rom, &known) && known == tid))
+	// --adopt: the id of a forwarder made elsewhere (YANBF), installed but not
+	// in the registry yet; the registry still keeps it from another game.
+	if (isInstalled(tid) && !(idRegistryFind(s_registry, rom, &known) && known == tid)
+		&& !(flag(argc, argv, "--adopt") && !idRegistryHasTitle(s_registry, tid)))
 	{
 		printf("ERROR=%s belongs to another installed title\n", tidArg);
 		return 5;
@@ -381,7 +388,21 @@ static int cmdBuild(int argc, char** argv)
 	if ((err = cia_set_core_path(&cia, core)) != CIA_OK) { printf("ERROR=core path too long (%d)\n", err); return 3; }
 	if ((err = cia_set_titles(&cia, name, pub ? pub : "RetroArch forwarder")) != CIA_OK) { printf("ERROR=titles (%d)\n", err); return 3; }
 
-	if (icon)
+	if (arg(argc, argv, "--nds-icon"))
+	{
+		// --nds-icon Game.nds: the DS game's own icon, made as YANBF makes it.
+		static uint8_t nb[NDS_BANNER_MAX];
+		uint8_t hdr[NDS_HEADER_SIZE], rgb[48 * 48 * 3];
+		size_t blen = 0;
+		uint8_t* smdh = cia_icon_data(&cia);
+		if (!readNds(arg(argc, argv, "--nds-icon"), hdr, nb, &blen) || ndsIcon48(nb, blen, rgb) != 0
+			|| !smdh || !iconApplyRgb(smdh, rgb, 48))
+		{
+			printf("ERROR=no icon in the DS ROM\n");
+			return 3;
+		}
+	}
+	else if (icon)
 	{
 		uint8_t* smdh = cia_icon_data(&cia);
 		if (!smdh || !iconApply(smdh, icon)) { printf("ERROR=icon image unreadable\n"); return 3; }
@@ -425,6 +446,12 @@ static int cmdBuild(int argc, char** argv)
 	}
 
 	version = nextVersion(sd, tid);
+	{
+		// --min-version: above a version this forwarder already had elsewhere.
+		const char* mv = arg(argc, argv, "--min-version");
+		unsigned minv = mv ? (unsigned)strtoul(mv, NULL, 10) : 0;
+		if (minv > version && minv <= 0xFFFF) version = minv;
+	}
 	cia_set_title_id(&cia, tid);
 	cia_set_version(&cia, (uint16_t)version);
 	cia_set_process_name(&cia, name);
@@ -619,13 +646,43 @@ static int cmdDs(int argc, char** argv)
 	return 0;
 }
 
+// reserve: writes "this id belongs to this game" in the registry, for ids
+// given out by another tool (YANBF), so that no other game takes them.
+static int cmdReserve(int argc, char** argv)
+{
+	const char* sd = arg(argc, argv, "--sd");
+	const char* rom = arg(argc, argv, "--rom");
+	const char* tidArg = arg(argc, argv, "--tid");
+	uint64_t tid, known;
+	char line[1200];
+
+	if (!sd || !rom || !tidArg) { fprintf(stderr, "reserve: --sd --rom --tid are required\n"); return 2; }
+	if (!parseTid(tidArg, &tid)) { printf("ERROR=bad title id %s\n", tidArg); return 2; }
+	if (strncmp(rom, "sdmc:/", 6) != 0) { printf("ERROR=rom must be an sdmc:/ path\n"); return 2; }
+	if (!loadSd(sd)) { printf("ERROR=no titles found under %s\\Nintendo 3DS\n", sd); return 3; }
+	if (idRegistryFind(s_registry, rom, &known))
+	{
+		printf("STATUS=%s\n", known == tid ? "already" : "other");
+		return 0;
+	}
+	if (idRegistryHasTitle(s_registry, tid)) { printf("STATUS=taken\n"); return 0; }
+	if (!idRegistryLine(line, sizeof(line), tid, rom) || !appendLine(sd, "registry.txt", line))
+	{
+		printf("ERROR=registry not updated\n");
+		return 4;
+	}
+	printf("STATUS=reserved\n");
+	return 0;
+}
+
 static int run(int argc, char** argv)
 {
 	if (argc >= 2 && strcmp(argv[1], "tid") == 0) return cmdTid(argc, argv);
 	if (argc >= 2 && strcmp(argv[1], "build") == 0) return cmdBuild(argc, argv);
 	if (argc >= 2 && strcmp(argv[1], "ndsinfo") == 0) return cmdNdsInfo(argc, argv);
 	if (argc >= 2 && strcmp(argv[1], "ds") == 0) return cmdDs(argc, argv);
-	fprintf(stderr, "usage: fwdgen-pc tid|build|ndsinfo|ds ...\n");
+	if (argc >= 2 && strcmp(argv[1], "reserve") == 0) return cmdReserve(argc, argv);
+	fprintf(stderr, "usage: fwdgen-pc tid|build|reserve|ndsinfo|ds ...\n");
 	return 1;
 }
 
