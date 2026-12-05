@@ -4,7 +4,7 @@
 > The forwarders are prepared on Windows instead of on the console, with safe
 > title ids, SteamGridDB and libretro artwork, a live preview, banner sounds
 > and whole folders at once. The on-console generator (`fwdgen.3dsx`) was
-> removed; v1.0.0 is the last release that has it.
+> removed;
 
 Turns a game on your SD card into a HOME menu icon that launches it
 straight away. Two Windows tools, in English or Spanish:
