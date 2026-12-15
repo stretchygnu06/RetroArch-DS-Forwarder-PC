@@ -11,3 +11,6 @@ host/*.bin
 host/*.cia
 pc/fwdgen-pc.exe
 pc/*.pdb
+
+# Personal notes for Claude Code
+CLAUDE.local.md
