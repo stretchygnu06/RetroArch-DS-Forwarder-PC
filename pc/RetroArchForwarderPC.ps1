@@ -479,12 +479,12 @@ $lblTidInfo = New-Label '' 12 430 383
 $lblTidInfo.Height = 36; $lblTidInfo.TextAlign = 'TopLeft'
 
 [void](New-Label 'Sonido:' 12 472 55)
-$lblSound = New-Label '' 68 472 175
+$lblSound = New-Label '' 68 472 140
 $tipSoundLbl = New-Object System.Windows.Forms.ToolTip
 $lblSound.AutoEllipsis = $true
-$btnSound = New-Button 'Elegir...' 246 470 60 26
-$btnSoundPlay = New-Button 'Probar' 308 470 46 26
-$btnSoundClear = New-Button 'Quitar' 356 470 42 26
+$btnSound = New-Button 'Elegir...' 210 470 72 26
+$btnSoundPlay = New-Button 'Probar' 284 470 54 26
+$btnSoundClear = New-Button 'Quitar' 340 470 58 26
 $tipSound = New-Object System.Windows.Forms.ToolTip
 $tipSound.SetToolTip($btnSound, (T ('Sonido al seleccionar el icono en el menu HOME, para el sistema del juego elegido (WAV PCM, mono o estereo, maximo 3 segundos).')))
 

@@ -644,12 +644,12 @@ $lblTidInfo = New-Label '' 12 430 383
 $lblTidInfo.Height = 36; $lblTidInfo.TextAlign = 'TopLeft'
 
 [void](New-Label 'Sonido:' 12 472 55)
-$lblSound = New-Label '' 68 472 150
+$lblSound = New-Label '' 68 472 110
 $lblSound.AutoEllipsis = $true
-$btnSound = New-Button 'Elegir...' 220 470 58 26
-$btnSoundPlay = New-Button 'Probar' 280 470 46 26
-$btnSoundDs = New-Button 'DS' 328 470 32 26
-$btnSoundNone = New-Button 'Sin' 362 470 36 26
+$btnSound = New-Button 'Elegir...' 180 470 72 26
+$btnSoundPlay = New-Button 'Probar' 254 470 52 26
+$btnSoundDs = New-Button 'DS' 308 470 34 26
+$btnSoundNone = New-Button 'Sin' 344 470 54 26
 $tip.SetToolTip($btnSound, (T ('Sonido al seleccionar el icono en el menu HOME (WAV PCM, mono o estereo, maximo 3 segundos).')))
 $tip.SetToolTip($btnSoundDs, (T ('El sonido de arranque del DS (dsboot.wav de YANBF).')))
 $tip.SetToolTip($btnSoundNone, (T ('Sin sonido.')))
