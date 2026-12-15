@@ -45,6 +45,28 @@ $script:LangFile = Join-Path $script:Root 'Lang.ps1'
 if (Test-Path -LiteralPath $script:LangFile) { . $script:LangFile }
 
 function Show-Error([string]$msg) { [void][System.Windows.Forms.MessageBox]::Show((T $msg), $script:AppName, 'OK', 'Error') }
+# F12 saves a picture of the window (its inside, without the frame) to
+# screenshots\, next to this script: for guides and bug reports.
+function Enable-Shot($f) {
+    $f.KeyPreview = $true
+    $f.Add_KeyDown({ param($s, $e)
+        if ($e.KeyCode -ne 'F12') { return }
+        $e.Handled = $true
+        try {
+            $dir = Join-Path $script:Root 'screenshots'
+            if (-not (Test-Path -LiteralPath $dir)) { [void](New-Item -ItemType Directory -Path $dir) }
+            $r = $s.RectangleToScreen($s.ClientRectangle)
+            $bmp = New-Object System.Drawing.Bitmap($r.Width, $r.Height)
+            $g = [System.Drawing.Graphics]::FromImage($bmp)
+            $g.CopyFromScreen($r.Location, [System.Drawing.Point]::Empty, $r.Size)
+            $g.Dispose()
+            $p = Join-Path $dir ('{0}-{1:yyyyMMdd-HHmmss}.png' -f ($script:AppName -replace '[^\w]', ''), (Get-Date))
+            $bmp.Save($p, [System.Drawing.Imaging.ImageFormat]::Png); $bmp.Dispose()
+            [System.Media.SystemSounds]::Asterisk.Play()
+            Write-Log "Captura: $p"
+        } catch { Write-Log "Captura: $($_.Exception.Message)" }
+    })
+}
 function Write-Log([string]$msg) {
     try { Add-Content -LiteralPath $script:LogFile -Value ("[{0:HH:mm:ss}] {1}" -f (Get-Date), $msg) -Encoding UTF8 } catch {}
 }
@@ -516,6 +538,7 @@ function Invoke-DsBuild([string]$romFile, [string]$name, [string]$publisher, [st
 
 # ---------------------------------------------------------------- GUI
 $form = New-Object System.Windows.Forms.Form
+Enable-Shot $form
 $form.Text = (T ($script:AppName))
 $form.ClientSize = New-Object System.Drawing.Size(900, 716)
 $form.StartPosition = 'CenterScreen'
@@ -1251,6 +1274,7 @@ function Show-Batch {
     Register-YanbfIds
 
     $bf = New-Object System.Windows.Forms.Form
+    Enable-Shot $bf
     $bf.Text = (T ('Crear CIAs de varios juegos de DS'))
     $bf.ClientSize = New-Object System.Drawing.Size(760, 570)
     $bf.StartPosition = 'CenterParent'
@@ -1391,7 +1415,7 @@ function Show-Batch {
                 $it.SubItems[3].Text = (T ("Listo, v$($r.Version)" + $(if ($r.Status -ne 'new') { ' (reemplaza)' } else { ' (nuevo)' })))
                 $it.ForeColor = [System.Drawing.Color]::DarkGreen
                 $it.Checked = $false
-                if ($src) { $it.ToolTipText = $src -join ', ' }
+                if ($src) { $it.ToolTipText = (@($src | ForEach-Object { T $_ }) -join ', ') }
                 $ok++
             } catch {
                 $it.SubItems[3].Text = (T ("Error: $($_.Exception.Message)"))

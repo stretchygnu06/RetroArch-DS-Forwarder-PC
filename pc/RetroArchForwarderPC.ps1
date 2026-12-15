@@ -38,6 +38,28 @@ $script:LangFile = Join-Path $script:Root 'Lang.ps1'
 if (Test-Path -LiteralPath $script:LangFile) { . $script:LangFile }
 
 function Show-Error([string]$msg) { [void][System.Windows.Forms.MessageBox]::Show((T $msg), $script:AppName, 'OK', 'Error') }
+# F12 saves a picture of the window (its inside, without the frame) to
+# screenshots\, next to this script: for guides and bug reports.
+function Enable-Shot($f) {
+    $f.KeyPreview = $true
+    $f.Add_KeyDown({ param($s, $e)
+        if ($e.KeyCode -ne 'F12') { return }
+        $e.Handled = $true
+        try {
+            $dir = Join-Path $script:Root 'screenshots'
+            if (-not (Test-Path -LiteralPath $dir)) { [void](New-Item -ItemType Directory -Path $dir) }
+            $r = $s.RectangleToScreen($s.ClientRectangle)
+            $bmp = New-Object System.Drawing.Bitmap($r.Width, $r.Height)
+            $g = [System.Drawing.Graphics]::FromImage($bmp)
+            $g.CopyFromScreen($r.Location, [System.Drawing.Point]::Empty, $r.Size)
+            $g.Dispose()
+            $p = Join-Path $dir ('{0}-{1:yyyyMMdd-HHmmss}.png' -f ($script:AppName -replace '[^\w]', ''), (Get-Date))
+            $bmp.Save($p, [System.Drawing.Imaging.ImageFormat]::Png); $bmp.Dispose()
+            [System.Media.SystemSounds]::Asterisk.Play()
+            Write-Log "Captura: $p"
+        } catch { Write-Log "Captura: $($_.Exception.Message)" }
+    })
+}
 function Write-Log([string]$msg) {
     try { Add-Content -LiteralPath $script:LogFile -Value ("[{0:HH:mm:ss}] {1}" -f (Get-Date), $msg) -Encoding UTF8 } catch {}
 }
@@ -349,6 +371,7 @@ function Save-Remote([string]$url, [string]$kind, $id) {
 
 # ---------------------------------------------------------------- GUI
 $form = New-Object System.Windows.Forms.Form
+Enable-Shot $form
 $form.Text = (T ($script:AppName))
 $form.ClientSize = New-Object System.Drawing.Size(900, 716)
 $form.StartPosition = 'CenterScreen'
@@ -547,7 +570,7 @@ function Get-CurrentSystem {
     return (Get-System $cmbCore.Text)
 }
 function Get-ShortSystem([string]$sys) {
-    if (-not $sys) { return 'este core' }
+    if (-not $sys) { return (T 'este core') }
     $parts = $sys -split ' - '
     return $(if ($parts.Count -gt 1) { ($parts[1..($parts.Count - 1)] -join ' - ') } else { $sys })
 }
@@ -894,7 +917,7 @@ $btnSound.Add_Click({
     if (-not $sys) { return }
     $cur = Get-SoundFor $sys
     $d.InitialDirectory = $(if ($cur) { [IO.Path]::GetDirectoryName($cur) } else { $script:Root })
-    $d.Title = "Sonido para $(Get-ShortSystem $sys)"
+    $d.Title = (T ("Sonido para $(Get-ShortSystem $sys)"))
     if ($d.ShowDialog() -eq 'OK') { $script:Cfg.Sounds[$sys] = $d.FileName; Save-Settings; Update-Sound }
 })
 $btnSoundClear.Add_Click({ $sys = Get-CurrentSystem; if ($sys) { $script:Cfg.Sounds.Remove($sys); Save-Settings }; Update-Sound })
@@ -1353,6 +1376,7 @@ function Show-Batch {
     if (-not $cmbCore.SelectedItem) { Show-Error "No hay ningun core .3dsx en la SD.`nCopia pcsx_rearmed_libretro.3dsx (de RetroArch_3dsx.7z) a $sd\retroarch\cores\"; return }
 
     $bf = New-Object System.Windows.Forms.Form
+    Enable-Shot $bf
     $bf.Text = (T ('Crear CIAs de varios juegos'))
     $bf.ClientSize = New-Object System.Drawing.Size(760, 570)
     # Each game gets the core for its extension (.gb gambatte, .sfc snes9x...);
@@ -1518,7 +1542,7 @@ function Show-Batch {
                 $it.SubItems[3].Text = (T ("Listo, $($r.Tid.Substring(8))" + $(if ($r.Status -eq 'moved') { ' (ID movido)' } elseif ($r.Status -eq 'update') { ' (actualizado)' } else { '' })))
                 $it.ForeColor = [System.Drawing.Color]::DarkGreen
                 $it.Checked = $false
-                if ($src) { $it.ToolTipText = $src -join ', ' }
+                if ($src) { $it.ToolTipText = (@($src | ForEach-Object { T $_ }) -join ', ') }
                 $ok++
             } catch {
                 $it.SubItems[3].Text = (T ("Error: $($_.Exception.Message)"))

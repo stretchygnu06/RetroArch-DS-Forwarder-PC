@@ -57,6 +57,13 @@ $script:EnText = @{
     'Icono del juego' = 'Game icon'
     'YANBF:' = 'YANBF:'
     'IDs YANBF:' = 'YANBF IDs:'
+    'este core' = 'this core'
+    'portada libretro' = 'libretro box art'
+    'sin portada libretro' = 'no libretro box art'
+    'fondo libretro' = 'libretro background'
+    'SGDB no respondio' = 'SGDB did not answer'
+    'logo de banners\ (YANBF)' = 'logo from banners\ (YANBF)'
+    'fondo de banners\ (YANBF)' = 'background from banners\ (YANBF)'
     'Importar...' = 'Import...'
     'Ninguno (opcional)' = 'None (optional)'
     'Opcional: importa los IDs de tus forwarders hechos con YANBF (carpeta con ids_anteriores.txt), para instalar encima de ellos.' = 'Optional: imports the IDs of your forwarders made with YANBF (folder with ids_anteriores.txt), to install over them.'
@@ -216,6 +223,8 @@ $script:EnPatterns = @(
     @('^Title ID: sin respuesta$', 'Title ID: no answer'),
     @('^(.+): sin sonido$', '$1: no sound'),
     @('^Sonido para (.+)$', 'Sound for $1'),
+    @('^Codigo: (.*)$', 'Game code: $1'),
+    @('^Publisher de la ROM: (.*)$', 'ROM publisher: $1'),
     @('^Logo: \(ninguno\)$', 'Logo: (none)'),
     @('^Fondo: \(ninguno\)$', 'Background: (none)'),
     @('^Fondo: (.*)$', 'Background: $1'),
@@ -236,8 +245,8 @@ $script:EnPatterns = @(
     @('^CIA creado: (.+)  \(Title ID (\S+), version (\S+)\)$', 'CIA built: $1  (Title ID $2, version $3)'),
     @('^Juego (\d+) de (\d+) \((\d+) hechos\)$', 'Game $1 of $2 ($3 done)'),
     @('^Creando (\d+) de (\d+): (.*)$', 'Building $1 of $2: $3'),
-    @('^Lista: (\d+) CIAs creados, (\d+) con error \(detalle en (\S+)\)\.$', 'List: $1 CIAs built, $2 with errors (details in $3).'),
-    @('^Lista: (\d+) CIAs creados\.$', 'List: $1 CIAs built.'),
+    @('^Lista: (\d+) CIAs creados, (\d+) con error \(detalle en (\S+)\)\.$', 'Done: $1 CIAs built, $2 with errors (details in $3).'),
+    @('^Lista: (\d+) CIAs creados\.$', 'Done: $1 CIAs built.'),
     @('^(\d+) CIAs creados en$', '$1 CIAs built in'),
     @('^(\d+) con error \(detalle en (\S+)\)$', '$1 with errors (details in $2)'),
     @('^(\d+) juegos encontrados, (\d+) marcados\.$', '$1 games found, $2 checked.'),
