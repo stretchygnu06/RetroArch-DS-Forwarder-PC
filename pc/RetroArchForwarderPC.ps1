@@ -219,6 +219,14 @@ $script:Systems = [ordered]@{
     'stella2014' = 'Atari - 2600'; 'stella' = 'Atari - 2600'
     'genesis_plus_gx' = 'Sega - Mega Drive - Genesis'; 'picodrive' = 'Sega - Mega Drive - Genesis'
     'mednafen_pce_fast' = 'NEC - PC Engine - TurboGrafx 16'; 'mednafen_ngp' = 'SNK - Neo Geo Pocket Color'; 'mednafen_wswan' = 'Bandai - WonderSwan Color'
+    'prosystem' = 'Atari - 7800'; 'a5200' = 'Atari - 5200'; 'atari800' = 'Atari - 8-bit Family'
+    'bluemsx' = 'Microsoft - MSX'; 'fmsx' = 'Microsoft - MSX'; 'fuse' = 'Sinclair - ZX Spectrum'
+    'vice_x64' = 'Commodore - 64'; 'vice_x64sc' = 'Commodore - 64'; 'frodo' = 'Commodore - 64'
+    'pokemini' = 'Nintendo - Pokemon Mini'; 'vecx' = 'GCE - Vectrex'; 'freeintv' = 'Mattel - Intellivision'
+    'cap32' = 'Amstrad - CPC'; 'prboom' = 'DOOM'
+    'gearsystem' = 'Sega - Master System - Mark III'; 'smsplus' = 'Sega - Master System - Mark III'
+    'geargrafx' = 'NEC - PC Engine - TurboGrafx 16'; 'race' = 'SNK - Neo Geo Pocket Color'; 'gearcoleco' = 'Coleco - ColecoVision'
+    'handy' = 'Atari - Lynx'; 'gearlynx' = 'Atari - Lynx'; 'mednafen_vb' = 'Nintendo - Virtual Boy'
 }
 
 # What a file extension says about the system, and the cores that run it on a
@@ -246,8 +254,25 @@ $script:ExtSystems = [ordered]@{
     '.ws'  = @{ System = 'Bandai - WonderSwan';            Cores = @('mednafen_wswan') }
     '.wsc' = @{ System = 'Bandai - WonderSwan Color';      Cores = @('mednafen_wswan') }
     '.col' = @{ System = 'Coleco - ColecoVision';          Cores = @('gearcoleco', 'bluemsx') }
-    '.lnx' = @{ System = 'Atari - Lynx';                   Cores = @('handy') }
+    '.lnx' = @{ System = 'Atari - Lynx';                   Cores = @('handy', 'gearlynx') }
     '.vb'  = @{ System = 'Nintendo - Virtual Boy';         Cores = @('mednafen_vb') }
+    '.a78' = @{ System = 'Atari - 7800';                   Cores = @('prosystem') }
+    '.a52' = @{ System = 'Atari - 5200';                   Cores = @('a5200', 'atari800') }
+    '.atr' = @{ System = 'Atari - 8-bit Family';           Cores = @('atari800') }
+    '.xex' = @{ System = 'Atari - 8-bit Family';           Cores = @('atari800') }
+    '.xfd' = @{ System = 'Atari - 8-bit Family';           Cores = @('atari800') }
+    '.mx1' = @{ System = 'Microsoft - MSX';                Cores = @('bluemsx', 'fmsx') }
+    '.mx2' = @{ System = 'Microsoft - MSX2';               Cores = @('bluemsx', 'fmsx') }
+    '.tzx' = @{ System = 'Sinclair - ZX Spectrum';         Cores = @('fuse') }
+    '.z80' = @{ System = 'Sinclair - ZX Spectrum';         Cores = @('fuse') }
+    '.d64' = @{ System = 'Commodore - 64';                 Cores = @('vice_x64', 'vice_x64sc', 'frodo') }
+    '.t64' = @{ System = 'Commodore - 64';                 Cores = @('vice_x64', 'vice_x64sc', 'frodo') }
+    '.min' = @{ System = 'Nintendo - Pokemon Mini';        Cores = @('pokemini') }
+    '.vec' = @{ System = 'GCE - Vectrex';                  Cores = @('vecx') }
+    '.int' = @{ System = 'Mattel - Intellivision';         Cores = @('freeintv') }
+    '.sg'  = @{ System = 'Sega - SG-1000';                 Cores = @('genesis_plus_gx', 'gearsystem') }
+    '.cdt' = @{ System = 'Amstrad - CPC';                  Cores = @('cap32') }
+    '.wad' = @{ System = 'DOOM';                           Cores = @('prboom') }
 }
 $script:PsxCores = @('pcsx_rearmed')
 $script:DiscExt  = @('.chd', '.cue', '.pbp', '.iso', '.ccd', '.toc', '.cbn', '.img', '.mdf')
@@ -596,6 +621,19 @@ $script:PlatformNames = @{
     'Bandai - WonderSwan' = 'WonderSwan'
     'Bandai - WonderSwan Color' = 'WonderSwan Color'
     'Coleco - ColecoVision' = 'ColecoVision'
+    'Atari - 7800' = 'Atari 7800'
+    'Atari - 5200' = 'Atari 5200'
+    'Atari - 8-bit Family' = 'Atari 8-bit'
+    'Microsoft - MSX' = 'MSX'
+    'Microsoft - MSX2' = 'MSX2'
+    'Sinclair - ZX Spectrum' = 'ZX Spectrum'
+    'Commodore - 64' = 'Commodore 64'
+    'Nintendo - Pokemon Mini' = 'Pokemon Mini'
+    'GCE - Vectrex' = 'Vectrex'
+    'Mattel - Intellivision' = 'Intellivision'
+    'Sega - SG-1000' = 'Sega SG-1000'
+    'Amstrad - CPC' = 'Amstrad CPC'
+    'DOOM' = 'Doom'
 }
 # The folder of a platform in "Por plataforma": short names, as the folders
 # under cias\ were already named by hand.
@@ -608,6 +646,11 @@ $script:PlatformFolders = @{
     'Sega - Game Gear' = 'GG'; 'NEC - PC Engine - TurboGrafx 16' = 'PCE'; 'SNK - Neo Geo Pocket' = 'NGP'
     'SNK - Neo Geo Pocket Color' = 'NGPC'; 'Bandai - WonderSwan' = 'WS'; 'Bandai - WonderSwan Color' = 'WSC'
     'Coleco - ColecoVision' = 'Coleco'
+    'Atari - 7800' = 'Atari7800'; 'Atari - 5200' = 'Atari5200'; 'Atari - 8-bit Family' = 'Atari800'
+    'Microsoft - MSX' = 'MSX'; 'Microsoft - MSX2' = 'MSX'; 'Sinclair - ZX Spectrum' = 'ZXSpectrum'
+    'Commodore - 64' = 'C64'; 'Nintendo - Pokemon Mini' = 'PokeMini'; 'GCE - Vectrex' = 'Vectrex'
+    'Mattel - Intellivision' = 'Intellivision'; 'Sega - SG-1000' = 'SG1000'; 'Amstrad - CPC' = 'CPC'
+    'DOOM' = 'Doom'
 }
 function Get-PlatformFolder([string]$romFile, [string]$core) {
     $sys = Get-ThumbSystem $romFile $core
@@ -1274,7 +1317,7 @@ function Get-FullPathSafe([string]$dir, [string]$rel) {
 # grouped into a planned one, written only when the CIAs are built.
 function Find-Games([string]$dir, [bool]$recurse) {
     $files = @(Get-ChildItem -LiteralPath $dir -File -Recurse:$recurse -ErrorAction SilentlyContinue |
-               Where-Object { $script:RomExt -contains $_.Extension.ToLower() })
+               Where-Object { $script:RomExt -contains $_.Extension.ToLower() -and $_.Name -ne 'prboom.wad' })
     $covered = New-Object 'System.Collections.Generic.HashSet[string]' ([StringComparer]::OrdinalIgnoreCase)
 
     foreach ($f in $files) {

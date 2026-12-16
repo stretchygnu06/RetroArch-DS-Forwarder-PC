@@ -268,6 +268,39 @@ Extensions that say nothing (`.bin`, `.7z`) keep the core chosen by hand. The
 extension also picks the libretro thumbnail folder, so a `.gb` game looks in
 *Game Boy*, not *Game Boy Color*.
 
+| System | Extensions | Cores, best first |
+| --- | --- | --- |
+| PlayStation | `.chd` `.cue` `.pbp` `.iso` `.m3u`... | pcsx_rearmed |
+| Game Boy / Color | `.gb` `.gbc` | gambatte, gearboy, tgbdual, mgba |
+| Game Boy Advance | `.gba` | gpsp, mgba, vba_next |
+| NES / Famicom Disk System | `.nes` `.unf` `.fds` | nestopia, fceumm, quicknes |
+| Super Nintendo | `.sfc` `.smc` | snes9x2005_plus, snes9x2005, snes9x2002, snes9x2010, snes9x |
+| Virtual Boy | `.vb` | mednafen_vb |
+| Pokemon Mini | `.min` | pokemini |
+| Mega Drive / Genesis, 32X | `.md` `.gen` `.smd`, `.32x` | picodrive, genesis_plus_gx |
+| Master System, Game Gear, SG-1000 | `.sms`, `.gg`, `.sg` | genesis_plus_gx, gearsystem, smsplus, picodrive |
+| PC Engine / TurboGrafx-16 | `.pce` | mednafen_pce_fast, geargrafx |
+| Neo Geo Pocket / Color | `.ngp` `.ngc` | mednafen_ngp, race |
+| WonderSwan / Color | `.ws` `.wsc` | mednafen_wswan |
+| Atari 2600 / 5200 / 7800 | `.a26`, `.a52`, `.a78` | stella2014, a5200 (atari800), prosystem |
+| Atari 8-bit | `.atr` `.xex` `.xfd` | atari800 |
+| Atari Lynx | `.lnx` | handy, gearlynx |
+| ColecoVision | `.col` | gearcoleco, bluemsx |
+| Intellivision | `.int` | freeintv |
+| Vectrex | `.vec` | vecx |
+| MSX / MSX2 | `.mx1` `.mx2` | bluemsx, fmsx |
+| ZX Spectrum | `.tzx` `.z80` | fuse |
+| Commodore 64 | `.d64` `.t64` | vice_x64, vice_x64sc, frodo |
+| Amstrad CPC | `.cdt` | cap32 |
+| Doom | `.wad` | prboom |
+
+Any other `.3dsx` core on the card works too: choose it by hand in *Core*
+and pick the game with *All files*. Arcade (MAME, FBNeo) is not picked by
+itself, since its `.zip` files do not say which core they are for. Some
+cores need BIOS files in `sdmc:/retroarch/system/` (Intellivision
+`exec.bin` and `grom.bin`, Atari 5200 `5200.rom`, Doom `prboom.wad`): see
+each core's page in the [libretro docs](https://docs.libretro.com/).
+
 libretro images come from the
 [libretro-thumbnails](https://github.com/libretro-thumbnails) repositories on
 GitHub, following their renamed-game symlinks, with thumbnails.libretro.com as

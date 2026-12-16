@@ -105,8 +105,16 @@ JUEGOS DE CARTUCHO (GB, GBC, GBA, NES, SNES, ATARI 2600...)
   .gb/.gbc gambatte, .gba gpsp, .nes nestopia, .sfc/.smc snes9x2005_plus,
   .a26 stella2014 (si no esta, el siguiente que haya en la SD).
 - Los .zip se miran por dentro: un .zip con un .nes va a nestopia.
+- Tambien se eligen por extension: Atari 5200/7800/8-bit (.a52 .a78 .atr
+  .xex), MSX (.mx1 .mx2), ZX Spectrum (.tzx .z80), Commodore 64 (.d64
+  .t64), Amstrad CPC (.cdt), Pokemon Mini (.min), Vectrex (.vec),
+  Intellivision (.int), SG-1000 (.sg), Doom (.wad, prboom) y mas: la tabla
+  completa esta en el README de GitHub.
 - Los .bin y .7z no dicen de que sistema son: usan el core elegido en la
   lista "Core". Revisalo antes de crear el CIA.
+- Cualquier otro core .3dsx tambien sirve: eligelo en "Core" y el juego
+  con "Todos los archivos". Los .zip de arcade (MAME, FBNeo) no se eligen
+  solos. Algunos cores necesitan BIOS en sdmc:/retroarch/system/.
 - En "Varios juegos..." cada juego lleva su core (columna "Core"), asi
   que una carpeta puede mezclar sistemas.
 - El core tiene que estar en la SD como .3dsx (de RetroArch_3dsx.7z, la

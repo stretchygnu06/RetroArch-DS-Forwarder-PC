@@ -107,8 +107,16 @@ CARTRIDGE GAMES (GB, GBC, GBA, NES, SNES, ATARI 2600...)
   .gb/.gbc gambatte, .gba gpsp, .nes nestopia, .sfc/.smc snes9x2005_plus,
   .a26 stella2014 (when missing, the next one on the SD card).
 - .zip files are looked into: a .zip with a .nes goes to nestopia.
+- Also picked by extension: Atari 5200/7800/8-bit (.a52 .a78 .atr .xex),
+  MSX (.mx1 .mx2), ZX Spectrum (.tzx .z80), Commodore 64 (.d64 .t64),
+  Amstrad CPC (.cdt), Pokemon Mini (.min), Vectrex (.vec), Intellivision
+  (.int), SG-1000 (.sg), Doom (.wad, prboom) and more: the full table is
+  in the README on GitHub.
 - .bin and .7z files do not tell their system: they use the core chosen
   in the "Core" list. Check it before building the CIA.
+- Any other .3dsx core works too: choose it in "Core" and the game with
+  "All files". Arcade .zip files (MAME, FBNeo) are not picked by
+  themselves. Some cores need BIOS files in sdmc:/retroarch/system/.
 - In "Several games..." each game has its own core ("Core" column), so a
   folder can mix systems.
 - The core must be on the SD card as a .3dsx (from RetroArch_3dsx.7z, the
