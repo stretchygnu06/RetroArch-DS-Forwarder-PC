@@ -38,6 +38,31 @@ $script:LangFile = Join-Path $script:Root 'Lang.ps1'
 if (Test-Path -LiteralPath $script:LangFile) { . $script:LangFile }
 
 function Show-Error([string]$msg) { [void][System.Windows.Forms.MessageBox]::Show((T $msg), $script:AppName, 'OK', 'Error') }
+# A Yes/No question with the buttons in the window's language (a MessageBox
+# takes them from Windows). $msg is already translated. $true for Yes.
+function Ask-YesNo([string]$msg, [string]$icon = 'Question') {
+    $en = $script:Lang -eq 'en'
+    $f = New-Object System.Windows.Forms.Form
+    $f.Text = $script:AppName; $f.FormBorderStyle = 'FixedDialog'; $f.MaximizeBox = $false; $f.MinimizeBox = $false
+    $f.StartPosition = 'CenterParent'; $f.ShowInTaskbar = $false; $f.AutoScaleMode = 'Font'
+    $f.Font = New-Object System.Drawing.Font('Segoe UI', 9)
+    $pic = New-Object System.Windows.Forms.PictureBox
+    $pic.Image = $(if ($icon -eq 'Warning') { [System.Drawing.SystemIcons]::Warning.ToBitmap() } else { [System.Drawing.SystemIcons]::Question.ToBitmap() })
+    $pic.SetBounds(16, 16, 32, 32); $f.Controls.Add($pic)
+    $lbl = New-Object System.Windows.Forms.Label
+    $lbl.Text = $msg; $lbl.AutoSize = $true; $lbl.MaximumSize = New-Object System.Drawing.Size(440, 0)
+    $lbl.Location = New-Object System.Drawing.Point(62, 18); $f.Controls.Add($lbl)
+    $sz = $lbl.GetPreferredSize((New-Object System.Drawing.Size(440, 0)))
+    $w = [Math]::Max(300, 62 + $sz.Width + 20); $h = [Math]::Max(56, 18 + $sz.Height + 16)
+    $yes = New-Object System.Windows.Forms.Button; $yes.Text = $(if ($en) { 'Yes' } else { 'S' + [char]0xED })
+    $yes.DialogResult = 'Yes'; $yes.SetBounds($w - 184, $h, 80, 28); $f.Controls.Add($yes)
+    $no = New-Object System.Windows.Forms.Button; $no.Text = 'No'
+    $no.DialogResult = 'No'; $no.SetBounds($w - 96, $h, 80, 28); $f.Controls.Add($no)
+    $f.AcceptButton = $yes; $f.CancelButton = $no
+    $f.ClientSize = New-Object System.Drawing.Size($w, ($h + 44))
+    Enable-Shot $f
+    try { return ($f.ShowDialog() -eq 'Yes') } finally { $f.Dispose() }
+}
 # F12 saves a picture of the window (its inside, without the frame) to
 # screenshots\, next to this script: for guides and bug reports.
 function Enable-Shot($f) {
@@ -338,7 +363,7 @@ function Show-MissingCore([string]$stem) {
     $lines += (T "Puedo descargarlo del buildbot de libretro (nightly, unos 3 MB) a $sd\retroarch\cores\. Descargarlo ahora?")
     $lines += (T 'Si dices que no, el CIA usaria el core elegido en la lista Core.')
     Write-Log "Core missing: ${stem}_libretro.3dsx"
-    return ([System.Windows.Forms.MessageBox]::Show(($lines -join "`n`n"), $script:AppName, 'YesNo', 'Warning') -eq 'Yes')
+    return (Ask-YesNo ($lines -join "`n`n") 'Warning')
 }
 
 # Puts <stem>_libretro.3dsx on the card, from the libretro buildbot. Only the
@@ -1583,7 +1608,7 @@ function Show-Batch {
             $msg = @((T "Faltan estos cores .3dsx en la SD: $($missing -join ', ')."),
                      (T "Puedo descargarlos del buildbot de libretro (nightly, unos 3 MB cada uno) a $sd\retroarch\cores\. Descargarlos ahora?"),
                      (T 'Si dices que no, esos juegos quedan sin marcar.')) -join "`n`n"
-            if ([System.Windows.Forms.MessageBox]::Show($msg, $script:AppName, 'YesNo', 'Question') -eq 'Yes') {
+            if (Ask-YesNo $msg) {
                 $got = 0
                 foreach ($stem in $missing) { if (Get-CoreDownload $stem) { $got++ } }
                 if ($got) { Refresh-Cores; & $scan }
