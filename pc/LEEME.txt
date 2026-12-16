@@ -25,13 +25,22 @@ OLD 3DS / 2DS
   pesados de GBA o SNES pueden no ir a velocidad completa. Con GBA, gpsp
   es el core mas rapido.
 
-ANTES DE EMPEZAR
-- Conecta la SD de la 3DS a la PC (o la 3DS por FTP montada como unidad).
+ANTES DE EMPEZAR (una sola vez)
+- La 3DS necesita Luma3DS y FBI. Si no los tiene, sigue
+  https://3ds.hacks.guide (gratis, para todos los modelos).
+- RetroArch, de https://buildbot.libretro.com/stable/ (nintendo/3ds).
 - En la SD debe estar el core como .3dsx, por ejemplo
   sdmc:/retroarch/cores/pcsx_rearmed_libretro.3dsx
   (viene en RetroArch_3dsx.7z del buildbot de libretro; usa la misma
   version que tu RetroArch).
+- Debe estar instalado el titulo del Homebrew Launcher
+  (000400000D921E00): el forwarder abre el core a traves de el. Baja
+  https://github.com/yellows8/hblauncher_loader/releases/download/v1.3/hblauncher_loader_v1.3.zip
+  e instala con FBI el hblauncher_loader.cia que trae.
+- Conecta la SD de la 3DS a la PC (o la 3DS por FTP montada como unidad).
 - El juego debe estar en la SD: el forwarder lo abre desde ahi.
+- Si Windows bloqueo los archivos: clic derecho en el zip > Propiedades >
+  Desbloquear, y descomprimelo otra vez.
 
 USO
 1. Elige la SD (se detecta sola si tiene la carpeta "Nintendo 3DS").
@@ -146,29 +155,36 @@ sd:/_nds/ntr-forwarder/.
 - El paquete de forwarders ("DS Game Forwarder pack"), de NTR_Forwarder:
   el lanzador y la copia de nds-bootstrap que usa bootstrap.cia.
 
-Lo facil, con Universal-Updater:
-1. Abre Universal-Updater, busca YANBF e instala su entrada
-   "YANBF forwarder pack". Baja bootstrap.cia a sd:/cias/, extrae el
-   paquete de forwarders en la raiz de la SD y agrega apfix.pck y
-   widescreen.pck a sd:/_nds/ntr-forwarder/.
-2. Abre FBI, entra a SD > cias e instala bootstrap.cia. Despues lo
-   puedes borrar.
+Lo facil, con Universal-Updater (lo instala 3ds.hacks.guide; la consola
+necesita Wi-Fi):
+1. Abre Universal-Updater, busca YANBF, seleccionalo y descarga su
+   entrada "YANBF forwarder pack".
+2. Listo: baja E INSTALA bootstrap.cia solo, extrae el paquete de
+   forwarders en la raiz de la SD y agrega apfix.pck y widescreen.pck a
+   sd:/_nds/ntr-forwarder/.
 
-A mano:
-1. Baja bootstrap.cia de github.com/YANBForwarder/YANBF/releases y
-   DS.Game.Forwarder.pack.nds-bootstrap.7z de
-   github.com/RocketRobz/NTR_Forwarder/releases.
-2. Extrae lo que esta en la carpeta "for SD card root" del 7z a la raiz
-   de la SD.
-3. Opcional (parches antipirateria y pantalla ancha): del 3DS.7z de
-   TWiLight Menu++ copia _nds/TWiLightMenu/extras/apfix.pck y
-   widescreen.pck a sd:/_nds/ntr-forwarder/.
-4. Instala bootstrap.cia con FBI.
+A mano (necesitas 7-Zip, www.7-zip.org, para abrir el .7z):
+1. Baja
+   https://github.com/YANBForwarder/YANBF/releases/latest/download/bootstrap.cia
+   https://github.com/RocketRobz/NTR_Forwarder/releases/latest/download/DS.Game.Forwarder.pack.nds-bootstrap.7z
+2. Abre el 7z y copia lo que esta DENTRO de su carpeta "for SD Card root"
+   (la carpeta _nds) a la raiz de la SD, juntandola con la carpeta _nds
+   que ya haya.
+3. Opcional (parches antipirateria y pantalla ancha): baja apfix.pck y
+   widescreen.pck de github.com/taserbolt/APFix-and-Widescreen-TWL a
+   sd:/_nds/ntr-forwarder/.
+4. Copia bootstrap.cia a la SD e instalalo con FBI (SD > bootstrap.cia >
+   Install CIA). Despues lo puedes borrar.
+
+COMPROBAR: deben existir sd:/_nds/ntr-forwarder/sdcard.nds y
+sd:/_nds/nds-bootstrap-release.nds (no dentro de una carpeta
+"for SD Card root"), y en FBI > Titles debe aparecer 0004800546574452.
 
 - Para actualizar nds-bootstrap de los forwarders, extrae un paquete mas
-  nuevo encima (o actualiza la entrada en Universal-Updater).
-- Si un forwarder dice que falta bootstrap.cia, falto el paso 1 o 4. Si
-  dice "sdcard.nds not found", falta el paquete de forwarders.
+  nuevo encima (o descarga "DS Forwarder Packs" en Universal-Updater).
+- Si un forwarder dice que falta bootstrap.cia, no esta instalado. Si
+  dice "sdcard.nds not found", falta el paquete de forwarders o quedo
+  una carpeta mas adentro.
 - La pantalla ancha y las demas opciones por juego estan en el menu del
   paquete: manten Y mientras arranca el juego.
 

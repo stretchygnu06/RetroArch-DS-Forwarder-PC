@@ -24,13 +24,22 @@ OLD 3DS / 2DS
 - On an Old 3DS the emulators run slower: PlayStation and heavy GBA or
   SNES games may not reach full speed. For GBA, gpsp is the fastest core.
 
-BEFORE STARTING
-- Put the 3DS SD card in the PC (or mount the 3DS over FTP as a drive).
+BEFORE STARTING (once)
+- The 3DS needs Luma3DS and FBI. If it does not have them, follow
+  https://3ds.hacks.guide (free, every model).
+- RetroArch from https://buildbot.libretro.com/stable/ (nintendo/3ds).
 - The core must be on the SD card as a .3dsx, for example
   sdmc:/retroarch/cores/pcsx_rearmed_libretro.3dsx
   (it comes in RetroArch_3dsx.7z from the libretro buildbot; use the same
   version as your RetroArch).
+- The Homebrew Launcher title (000400000D921E00) must be installed: the
+  forwarder starts the core through it. Download
+  https://github.com/yellows8/hblauncher_loader/releases/download/v1.3/hblauncher_loader_v1.3.zip
+  and install the hblauncher_loader.cia inside it with FBI.
+- Put the 3DS SD card in the PC (or mount the 3DS over FTP as a drive).
 - The game must be on the SD card: the forwarder opens it from there.
+- If Windows blocked the files: right-click the zip > Properties >
+  Unblock, and unzip it again.
 
 USE
 1. Choose the SD card (found by itself when it has a "Nintendo 3DS"
@@ -149,29 +158,36 @@ sd:/_nds/ntr-forwarder/.
 - The DS Game Forwarder pack, from NTR_Forwarder: the launcher and the
   copy of nds-bootstrap that bootstrap.cia starts.
 
-The easy way, with Universal-Updater:
-1. Open Universal-Updater, search for YANBF and install its
-   "YANBF forwarder pack" entry. It downloads bootstrap.cia to sd:/cias/,
-   extracts the forwarder pack to the SD card root and adds apfix.pck
-   and widescreen.pck to sd:/_nds/ntr-forwarder/.
-2. Open FBI, go to SD > cias and install bootstrap.cia. You can delete
-   it afterwards.
+The easy way, with Universal-Updater (installed by 3ds.hacks.guide; the
+console needs Wi-Fi):
+1. Open Universal-Updater, search for YANBF, select it and download its
+   "YANBF forwarder pack" entry.
+2. That is all: it downloads AND installs bootstrap.cia by itself,
+   extracts the forwarder pack to the SD card root and adds apfix.pck and
+   widescreen.pck to sd:/_nds/ntr-forwarder/.
 
-By hand:
-1. Download bootstrap.cia from github.com/YANBForwarder/YANBF/releases
-   and DS.Game.Forwarder.pack.nds-bootstrap.7z from
-   github.com/RocketRobz/NTR_Forwarder/releases.
-2. Extract what is in the 7z's "for SD card root" folder to the root of
-   the SD card.
-3. Optional (anti-piracy fixes and widescreen): from TWiLight Menu++'s
-   3DS.7z, copy _nds/TWiLightMenu/extras/apfix.pck and widescreen.pck to
+By hand (you need 7-Zip, www.7-zip.org, to open the .7z):
+1. Download
+   https://github.com/YANBForwarder/YANBF/releases/latest/download/bootstrap.cia
+   https://github.com/RocketRobz/NTR_Forwarder/releases/latest/download/DS.Game.Forwarder.pack.nds-bootstrap.7z
+2. Open the 7z and copy what is INSIDE its "for SD Card root" folder (the
+   _nds folder) to the root of the SD card, merging with any _nds folder
+   already there.
+3. Optional (anti-piracy fixes and widescreen): download apfix.pck and
+   widescreen.pck from github.com/taserbolt/APFix-and-Widescreen-TWL into
    sd:/_nds/ntr-forwarder/.
-4. Install bootstrap.cia with FBI.
+4. Copy bootstrap.cia to the SD card and install it with FBI (SD >
+   bootstrap.cia > Install CIA). It can be deleted afterwards.
+
+CHECK: sd:/_nds/ntr-forwarder/sdcard.nds and
+sd:/_nds/nds-bootstrap-release.nds must exist (not inside a
+"for SD Card root" folder), and FBI > Titles must list 0004800546574452.
 
 - To update nds-bootstrap for the forwarders, extract a newer pack over
-  the old one (or update the entry in Universal-Updater).
-- If a forwarder says bootstrap.cia is missing, step 1 or 4 was skipped.
-  If it says "sdcard.nds not found", the forwarder pack is missing.
+  the old one (or download "DS Forwarder Packs" in Universal-Updater).
+- If a forwarder says bootstrap.cia is missing, it is not installed.
+  If it says "sdcard.nds not found", the forwarder pack is missing or is
+  one folder too deep.
 - Widescreen and the other per-game options are in the pack's own menu:
   hold Y while the game starts.
 

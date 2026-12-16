@@ -27,38 +27,73 @@ and 2DS, Old and New.
 
 ![Several games](docs/screenshots/batch.png)
 
-## What you need
+## Installation
 
-**On the PC**
+Four parts. Parts 1 and 2 are for everybody; then do part 3, part 4
+or both, depending on the games you want icons for. Each part is done once.
 
-- Windows 10 or 11 (PowerShell 5.1 comes with it).
-- `RetroArch-DS-Forwarder-PC.zip` from the [releases](../../releases),
-  unzipped anywhere. Nothing to install.
-- The console's SD card in the PC.
-- Optional: a free [SteamGridDB](https://www.steamgriddb.com) API key, for
-  logos, backgrounds and icons
-  ([get it here](https://www.steamgriddb.com/profile/preferences/api)).
+### 1. On the PC
 
-**On the console, for RetroArch games**
+1. Windows 10 or 11 (PowerShell 5.1 comes with it). Nothing to install.
+2. Download `RetroArch-DS-Forwarder-PC.zip` from the
+   [latest release](../../releases/latest) and unzip it anywhere (the
+   Desktop is fine). If Windows blocks the files, right-click the zip >
+   *Properties* > tick *Unblock* > *OK*, and unzip it again.
+3. Put the console's SD card in the PC (or mount it over FTP as a drive).
+4. Optional: a free [SteamGridDB](https://www.steamgriddb.com) API key, for
+   logos, backgrounds and icons
+   ([get it here](https://www.steamgriddb.com/profile/preferences/api)). Paste it
+   in the *API key* box of the window. Without one, the libretro box art and
+   title screens are used.
 
-- **Luma3DS** and the **Homebrew Launcher title installed**
-  (`hblauncher_loader`, title ID `000400000D921E00`).
-- **RetroArch with its cores as `.3dsx`**, in `sdmc:/retroarch/cores/` (or
-  `sdmc:/3ds/`). If you installed RetroArch as a CIA, its cores are `.cia`
-  only: get the `.3dsx` ones from `RetroArch_3dsx.7z` on the
-  [libretro buildbot](https://buildbot.libretro.com/stable/), the same version
-  as your RetroArch.
+### 2. On the console: custom firmware
 
-**On the console, for DS games** (once)
+The 3DS (or 2DS) needs **Luma3DS** and **FBI**, the CIA installer. If it
+does not have them yet, follow [3ds.hacks.guide](https://3ds.hacks.guide):
+it is free, works on every model and firmware, and ends with FBI and
+**Universal-Updater** installed, which the steps below use.
 
-- **`bootstrap.cia`** from [YANBF](https://github.com/YANBForwarder/YANBF/releases),
-  installed with FBI.
+### 3. For RetroArch games
+
+1. **RetroArch**, from the [libretro buildbot](https://buildbot.libretro.com/stable/)
+   (*nintendo/3ds*): `RetroArch_3dsx.7z` (copy its contents to the root of
+   the SD card) or `RetroArch_cia.7z`.
+2. **The cores as `.3dsx`**, in `sdmc:/retroarch/cores/` (or `sdmc:/3ds/`).
+   The 3DSX build of RetroArch already has them. If you installed RetroArch
+   as a CIA, its cores are `.cia` only: download `RetroArch_3dsx.7z` for the
+   **same version** from the
+   [libretro buildbot](https://buildbot.libretro.com/stable/) and copy its
+   `retroarch/cores/*.3dsx` files to `sdmc:/retroarch/cores/`.
+3. **The Homebrew Launcher title** (`000400000D921E00`), which the forwarder
+   uses to start the core: download
+   [`hblauncher_loader_v1.3.zip`](https://github.com/yellows8/hblauncher_loader/releases/download/v1.3/hblauncher_loader_v1.3.zip),
+   copy the `hblauncher_loader.cia` inside it to the SD card and install it
+   with FBI. Without it, the forwarder stops with *Check that Luma3DS is
+   running and the Homebrew Launcher is installed*.
+4. Your **games** anywhere on the SD card, for example
+   `sdmc:/retroarch/downloads/SNES/`.
+
+### 4. For DS games
+
+DS forwarders need two things on the console, see
+[below](#setting-up-the-console-for-ds-games) for what they are and how to
+check them:
+
+- **`bootstrap.cia`** from [YANBF](https://github.com/YANBForwarder/YANBF/releases/latest),
+  installed.
 - **The DS Game Forwarder pack** from
-  [NTR_Forwarder](https://github.com/RocketRobz/NTR_Forwarder/releases),
+  [NTR_Forwarder](https://github.com/RocketRobz/NTR_Forwarder/releases/latest),
   extracted to the SD card.
 
-See [Setting up the console for DS games](#setting-up-the-console-for-ds-games)
-for the easy way, with Universal-Updater.
+**The easy way** (Universal-Updater, needs Wi-Fi): open Universal-Updater,
+search for **YANBF**, select it and download the **YANBF forwarder pack**
+entry. That one entry downloads and installs `bootstrap.cia`, extracts the
+forwarder pack to the SD card and adds the anti-piracy and widescreen
+patches. Nothing else to do.
+
+Then put your `.nds` games anywhere on the SD card, for example
+`sdmc:/Nintendo DS Roms/`. Nothing of YANBF or nds-bootstrap is needed on
+the PC.
 
 ## Using RetroArch Forwarder PC
 
@@ -115,40 +150,62 @@ hold **Y** while the game starts.
 
 ### Setting up the console for DS games
 
-DS forwarders need two things besides the CIAs. Having nds-bootstrap through
-TWiLight Menu++ is not enough: forwarders use their own copy, in
-`sd:/_nds/ntr-forwarder/`.
+DS forwarders need two things besides the CIAs:
 
-- **`bootstrap.cia`**: a 3DS program cannot put the console in DS mode by
-  itself; only a DSi-mode title can. The forwarder writes the game's path and
-  jumps to this one.
-- **The DS Game Forwarder pack**: the launcher and the copy of nds-bootstrap
-  that `bootstrap.cia` starts.
+- **`bootstrap.cia`** (from YANBF, title ID `0004800546574452`): a 3DS
+  program cannot put the console in DS mode by itself; only a DSi-mode title
+  can. The forwarder writes the game's path to
+  `sd:/_nds/ntr-forwarder/path.txt` and jumps to this one.
+- **The DS Game Forwarder pack** (from NTR_Forwarder): the launcher and the
+  copy of nds-bootstrap that `bootstrap.cia` starts. Having nds-bootstrap
+  through TWiLight Menu++ is **not** enough: forwarders use their own copy,
+  in `sd:/_nds/ntr-forwarder/`.
 
-The easy way, with [Universal-Updater](https://db.universal-team.net/3ds/universal-updater):
+**The easy way**, with [Universal-Updater](https://db.universal-team.net/3ds/universal-updater)
+(installed by 3ds.hacks.guide; the console needs Wi-Fi):
 
-1. Open Universal-Updater, search for **YANBF** and install its
-   *YANBF forwarder pack* entry. It downloads `bootstrap.cia` to `sd:/cias/`,
-   extracts the forwarder pack to the SD card and adds `apfix.pck` and
+1. Open Universal-Updater and search for **YANBF**.
+2. Select it, open the download list and pick **YANBF forwarder pack**.
+   It downloads `bootstrap.cia` and **installs it by itself**, extracts the
+   forwarder pack to the root of the SD card and adds `apfix.pck` and
    `widescreen.pck` to `sd:/_nds/ntr-forwarder/`.
-2. Open FBI, go to *SD > cias* and install `bootstrap.cia`. It can be
-   deleted afterwards.
 
-By hand:
+(The *DS Forwarder Packs* entry has the pack only, without `bootstrap.cia`:
+use it to update nds-bootstrap later.)
 
-1. Download `bootstrap.cia` from YANBF's releases and
-   `DS.Game.Forwarder.pack.nds-bootstrap.7z` from NTR_Forwarder's releases.
-2. Extract what is in the 7z's `for SD card root` folder to the root of the
-   SD card.
-3. Optional, for anti-piracy fixes and widescreen: from TWiLight Menu++'s
-   `3DS.7z`, copy `_nds/TWiLightMenu/extras/apfix.pck` and `widescreen.pck` to
-   `sd:/_nds/ntr-forwarder/`.
-4. Install `bootstrap.cia` with FBI.
+**By hand**, from the PC (you need [7-Zip](https://www.7-zip.org) to open
+the `.7z`):
+
+1. Download [`bootstrap.cia`](https://github.com/YANBForwarder/YANBF/releases/latest/download/bootstrap.cia)
+   and [`DS.Game.Forwarder.pack.nds-bootstrap.7z`](https://github.com/RocketRobz/NTR_Forwarder/releases/latest/download/DS.Game.Forwarder.pack.nds-bootstrap.7z).
+2. Open the `.7z` and copy what is **inside** its `for SD Card root` folder
+   (the `_nds` folder) to the root of the SD card. Let it merge with an
+   `_nds` folder that is already there.
+3. Optional, for anti-piracy fixes and widescreen: download
+   [`apfix.pck`](https://github.com/taserbolt/APFix-and-Widescreen-TWL/raw/main/apfix.pck)
+   and [`widescreen.pck`](https://github.com/taserbolt/APFix-and-Widescreen-TWL/raw/main/widescreen.pck)
+   into `sd:/_nds/ntr-forwarder/`.
+4. Copy `bootstrap.cia` to the SD card, put the card back in the console,
+   open FBI, go to *SD*, select `bootstrap.cia` and choose *Install CIA*. The
+   file can be deleted afterwards.
+
+**Check that it is ready.** On the SD card there must be:
+
+| File | Comes from |
+| --- | --- |
+| `sd:/_nds/ntr-forwarder/sdcard.nds` | the forwarder pack |
+| `sd:/_nds/nds-bootstrap-release.nds` | the forwarder pack |
+| `sd:/_nds/ntr_forwarder.ini` | the forwarder pack |
+
+and `bootstrap.cia` must show in FBI under *Titles* (title ID
+`0004800546574452`). If a forwarder says `bootstrap.cia` is missing, it is
+not installed; if it says `sdcard.nds not found`, the forwarder pack is
+missing or was extracted one folder too deep (`sd:/for SD Card root/_nds/`
+instead of `sd:/_nds/`).
 
 To update nds-bootstrap for the forwarders, extract a newer forwarder pack
-over the old one (or update the entry in Universal-Updater). If a forwarder
-says `bootstrap.cia` is missing, it is not installed; if it says
-`sdcard.nds not found`, the forwarder pack is missing.
+over the old one (or download *DS Forwarder Packs* again in
+Universal-Updater).
 
 ## Several games at once
 
