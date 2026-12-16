@@ -122,6 +122,9 @@ CARTRIDGE GAMES (GB, GBC, GBA, NES, SNES, ATARI 2600...)
 - The core must be on the SD card as a .3dsx (from RetroArch_3dsx.7z, the
   same version as your RetroArch). The .cia cores of the CIA build do not
   work.
+- When a game's core is missing as a .3dsx, the window offers to download
+  it (libretro buildbot, nightly, about 3 MB) to <SD>\retroarch\cores\.
+  "Several games..." asks once for all the missing ones.
 
 TITLE ID
 - The program checks the titles installed on the SD card and the

@@ -119,6 +119,9 @@ JUEGOS DE CARTUCHO (GB, GBC, GBA, NES, SNES, ATARI 2600...)
   que una carpeta puede mezclar sistemas.
 - El core tiene que estar en la SD como .3dsx (de RetroArch_3dsx.7z, la
   misma version que tu RetroArch). Los .cia de la version CIA no sirven.
+- Si falta el core .3dsx de un juego, la ventana ofrece descargarlo
+  (buildbot de libretro, nightly, unos 3 MB) a <SD>\retroarch\cores\.
+  "Varios juegos..." pregunta una sola vez por todos los que falten.
 
 TITLE ID
 - El programa revisa los titulos instalados en la SD y el registro

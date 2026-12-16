@@ -16,7 +16,8 @@ $script:EnText = @{
     'Listo.' = 'Ready.'
     'SD:' = 'SD:'
     'Actualizar' = 'Refresh'
-    'Mientras tanto el CIA usaria el core elegido en la lista Core.' = 'Until then the CIA would use the core chosen in the Core list.'
+    'Si dices que no, el CIA usaria el core elegido en la lista Core.' = 'If you say no, the CIA would use the core chosen in the Core list.'
+    'Si dices que no, esos juegos quedan sin marcar.' = 'If you say no, those games stay unchecked.'
     'Elegir juego...' = 'Choose game...'
     'Varios juegos...' = 'Several games...'
     'Ningun juego seleccionado' = 'No game selected'
@@ -263,7 +264,11 @@ $script:EnPatterns = @(
     @('^(\S+) \(falta \.3dsx\)$', '$1 (.3dsx missing)'),
     @('^Falta el core (\S+) en la SD\.$', 'The core $1 is missing on the SD.'),
     @('^Solo esta (\S+), que no sirve para forwarders\.$', 'There is only $1, which does not work for forwarders.'),
-    @('^Copialo de RetroArch_3dsx\.7z \(la misma version que tu RetroArch\) a (.+) y pulsa Actualizar\.$', 'Copy it from RetroArch_3dsx.7z (the same version as your RetroArch) to $1 and press Refresh.'),
+    @('^Puedo descargarlo del buildbot de libretro \(nightly, unos 3 MB\) a (.+)\. Descargarlo ahora\?$', 'I can download it from the libretro buildbot (nightly, about 3 MB) to $1. Download it now?'),
+    @('^Faltan estos cores \.3dsx en la SD: (.+)\.$', 'These .3dsx cores are missing on the SD: $1.'),
+    @('^Puedo descargarlos del buildbot de libretro \(nightly, unos 3 MB cada uno\) a (.+)\. Descargarlos ahora\?$', 'I can download them from the libretro buildbot (nightly, about 3 MB each) to $1. Download them now?'),
+    @('^Descargando (\S+)\.\.\.$', 'Downloading $1...'),
+    @('^No se pudo descargar (\S+):$', 'Could not download $1:'),
     @('^se creara \.m3u \((\d+) discos\)$', '.m3u will be written ($1 discs)'),
     @('^otro formato de (.+)$', 'another format of $1'),
     @('^(\d+) juegos en ids_anteriores\.txt$', '$1 games in ids_anteriores.txt'),

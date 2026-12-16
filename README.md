@@ -63,7 +63,9 @@ it is free, works on every model and firmware, and ends with FBI and
    as a CIA, its cores are `.cia` only: download `RetroArch_3dsx.7z` for the
    **same version** from the
    [libretro buildbot](https://buildbot.libretro.com/stable/) and copy its
-   `retroarch/cores/*.3dsx` files to `sdmc:/retroarch/cores/`.
+   `retroarch/cores/*.3dsx` files to `sdmc:/retroarch/cores/`. Or skip this:
+   when a game's core is missing as a `.3dsx`, RetroArch Forwarder PC offers
+   to download that one core (about 3 MB) and puts it on the SD card.
 3. **The Homebrew Launcher title** (`000400000D921E00`), which the forwarder
    uses to start the core: download
    [`hblauncher_loader_v1.3.zip`](https://github.com/yellows8/hblauncher_loader/releases/download/v1.3/hblauncher_loader_v1.3.zip),
@@ -306,9 +308,22 @@ libretro images come from the
 GitHub, following their renamed-game symlinks, with thumbnails.libretro.com as
 the fallback.
 
-Take the cores from the archive matching the RetroArch you run, rather than
-the nightly ones: mixing a recent core with older assets leaves the bottom
-screen mislabelled.
+Why `.3dsx` and not `.cia` cores: RetroArch's CIA build receives the game
+from the forwarder but never loads it (see
+[How the forwarder launches the game](#how-the-forwarder-launches-the-game)).
+Settings, saves and overrides are shared, since both builds use
+`sdmc:/retroarch/`.
+
+When no core for a game's extension is on the card, the tool says so (and
+whether only the `.cia` is there) and offers to download it: the nightly
+`<core>_libretro.3dsx.zip` from
+`buildbot.libretro.com/nightly/nintendo/3ds/latest/3dsx/`, unzipped into
+`sdmc:/retroarch/cores/`. *Several games* asks once for all the missing ones
+and leaves those games unchecked if you say no. Only nightly builds come one
+core per zip; the stable ones come all together in a 117 MB `.7z` that
+Windows cannot open. Cores from the archive matching the RetroArch you run
+are still the safest choice: mixing a recent core with older assets can
+leave the bottom screen mislabelled.
 
 ### fwdgen-pc.exe, the command line
 

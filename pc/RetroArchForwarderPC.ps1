@@ -326,19 +326,56 @@ function Get-WantedCore([string]$file) {
     return $null
 }
 
-# Tells that the game's core is not on the card as a .3dsx. A .cia core (the
-# CIA build of RetroArch) is common there and looks right, but a forwarder can
-# only start a .3dsx.
+# Tells that the game's core is not on the card as a .3dsx, and offers to
+# download it. A .cia core (the CIA build of RetroArch) is common there and
+# looks right, but a forwarder can only start a .3dsx. $true: download it.
 function Show-MissingCore([string]$stem) {
     $sd = Get-SdRoot
     $lines = @((T "Falta el core ${stem}_libretro.3dsx en la SD."))
     if ($sd -and (Test-Path -LiteralPath "$sd\retroarch\cores\${stem}_libretro.cia")) {
         $lines += (T "Solo esta ${stem}_libretro.cia, que no sirve para forwarders.")
     }
-    $lines += (T "Copialo de RetroArch_3dsx.7z (la misma version que tu RetroArch) a $sd\retroarch\cores\ y pulsa Actualizar.")
-    $lines += (T 'Mientras tanto el CIA usaria el core elegido en la lista Core.')
+    $lines += (T "Puedo descargarlo del buildbot de libretro (nightly, unos 3 MB) a $sd\retroarch\cores\. Descargarlo ahora?")
+    $lines += (T 'Si dices que no, el CIA usaria el core elegido en la lista Core.')
     Write-Log "Core missing: ${stem}_libretro.3dsx"
-    [void][System.Windows.Forms.MessageBox]::Show(($lines -join "`n`n"), $script:AppName, 'OK', 'Warning')
+    return ([System.Windows.Forms.MessageBox]::Show(($lines -join "`n`n"), $script:AppName, 'YesNo', 'Warning') -eq 'Yes')
+}
+
+# Puts <stem>_libretro.3dsx on the card, from the libretro buildbot. Only the
+# nightly builds come one core per zip (stable ones come all in one 117 MB
+# .7z, which Windows cannot open). $true when the core is there.
+$script:CoreUrl = 'https://buildbot.libretro.com/nightly/nintendo/3ds/latest/3dsx/'
+function Get-CoreDownload([string]$stem) {
+    $sd = Get-SdRoot
+    if (-not $sd) { return $false }
+    $file = "${stem}_libretro.3dsx"
+    $dir = "$sd\retroarch\cores"
+    $dest = Join-Path $dir $file
+    $tmp = Join-Path ([IO.Path]::GetTempPath()) "$file.zip"
+    try {
+        Set-Status "Descargando $file..."
+        if (-not (Test-Path -LiteralPath $dir)) { [void](New-Item -ItemType Directory -Path $dir) }
+        Invoke-WebRequest -Uri ($script:CoreUrl + "$file.zip") -OutFile $tmp -UseBasicParsing -TimeoutSec 120
+        Add-Type -AssemblyName System.IO.Compression.FileSystem
+        $z = [IO.Compression.ZipFile]::OpenRead($tmp)
+        try {
+            $en = @($z.Entries | Where-Object { $_.Name -eq $file })
+            if (-not $en) { throw "$file is not in the zip" }
+            # Written beside it first, so a pulled card never leaves half a core.
+            [IO.Compression.ZipFileExtensions]::ExtractToFile($en[0], "$dest.part", $true)
+            Move-Item -LiteralPath "$dest.part" -Destination $dest -Force
+        } finally { $z.Dispose() }
+        Write-Log "Core downloaded: $file ($((Get-Item -LiteralPath $dest).Length) bytes)"
+        return $true
+    } catch {
+        Write-Log "Core download failed: $file : $($_.Exception.Message)"
+        Remove-Item -LiteralPath "$dest.part" -ErrorAction SilentlyContinue
+        Show-Error "No se pudo descargar ${file}:`n$($_.Exception.Message)"
+        return $false
+    } finally {
+        Remove-Item -LiteralPath $tmp -ErrorAction SilentlyContinue
+        Set-Status 'Listo.'
+    }
 }
 
 # The libretro thumbnail folder: from the extension when it says, else the core.
@@ -1042,7 +1079,14 @@ function Load-Game([string]$file) {
     $txtName.Text = $clean
     $core = Find-Core $file
     if ($core) { $cmbCore.SelectedItem = $core }
-    else { $want = Get-WantedCore $file; if ($want) { Show-MissingCore $want } }
+    else {
+        $want = Get-WantedCore $file
+        if ($want -and (Show-MissingCore $want) -and (Get-CoreDownload $want)) {
+            Refresh-Cores
+            $core = Find-Core $file
+            if ($core) { $cmbCore.SelectedItem = $core }
+        }
+    }
     $txtPub.Text = Get-PlatformName (Get-CurrentSystem)
     Update-Sound
 
@@ -1498,12 +1542,13 @@ function Show-Batch {
     $btnGo.Font = New-Object System.Drawing.Font('Segoe UI', 10, [System.Drawing.FontStyle]::Bold)
     $btnX    = BAdd (New-Object System.Windows.Forms.Button) 650 528 98 34;  $btnX.Text = (T ('Cerrar'))
 
-    $state = @{ Running = $false; Stop = $false; Load = $null; Queue = $null }
+    $state = @{ Running = $false; Stop = $false; Load = $null; Queue = $null; AskedCores = '' }
 
     $scan = {
         $lv.Items.Clear()
         if (-not $txtDir.Text) { return }
         $bf.Cursor = [System.Windows.Forms.Cursors]::WaitCursor
+        $missing = New-Object 'System.Collections.Generic.List[string]'
         try {
             $reg = Get-RegisteredRoms $sd
             $found = Find-Games $txtDir.Text $chkRec.Checked
@@ -1516,7 +1561,7 @@ function Show-Batch {
                 $core = Find-Core $g.File
                 $want = $(if ($core) { $null } else { Get-WantedCore $g.File })
                 $g | Add-Member -NotePropertyName Core -NotePropertyValue $(if ($core) { $core } else { [string]$cmbCore.SelectedItem }) -Force
-                if ($want) { [void]$it.SubItems.Add((T "$want (falta .3dsx)")) }
+                if ($want) { [void]$it.SubItems.Add((T "$want (falta .3dsx)")); if (-not $missing.Contains($want)) { $missing.Add($want) } }
                 else { [void]$it.SubItems.Add((T ((Get-CoreStem $g.Core) + $(if ($core) { '' } else { ' (elegido)' })))) }
                 $note = $g.Note
                 $has = $reg.Contains($sdRom)
@@ -1530,6 +1575,20 @@ function Show-Batch {
             }
             $bs.Text = (T ("$($lv.Items.Count) juegos encontrados, $(@($lv.CheckedItems).Count) marcados."))
         } finally { $bf.Cursor = [System.Windows.Forms.Cursors]::Default }
+
+        # Missing .3dsx cores: offered once per set, then the list is made again.
+        $key = ($missing | Sort-Object) -join ','
+        if ($missing.Count -and $state.AskedCores -ne $key) {
+            $state.AskedCores = $key
+            $msg = @((T "Faltan estos cores .3dsx en la SD: $($missing -join ', ')."),
+                     (T "Puedo descargarlos del buildbot de libretro (nightly, unos 3 MB cada uno) a $sd\retroarch\cores\. Descargarlos ahora?"),
+                     (T 'Si dices que no, esos juegos quedan sin marcar.')) -join "`n`n"
+            if ([System.Windows.Forms.MessageBox]::Show($msg, $script:AppName, 'YesNo', 'Question') -eq 'Yes') {
+                $got = 0
+                foreach ($stem in $missing) { if (Get-CoreDownload $stem) { $got++ } }
+                if ($got) { Refresh-Cores; & $scan }
+            }
+        }
     }
 
     $btnDir.Add_Click({
