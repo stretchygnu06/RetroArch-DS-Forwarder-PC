@@ -317,6 +317,30 @@ function Find-Core([string]$file) {
     return $null
 }
 
+# The core a game's extension asks for, installed or not: the first preferred
+# one. $null when the extension says nothing (.bin, .7z...).
+function Get-WantedCore([string]$file) {
+    $kind = Get-RomKind $file
+    if ($script:ExtSystems.Contains($kind)) { return $script:ExtSystems[$kind].Cores[0] }
+    if ($script:DiscExt -contains $kind -or $kind -eq '.m3u') { return $script:PsxCores[0] }
+    return $null
+}
+
+# Tells that the game's core is not on the card as a .3dsx. A .cia core (the
+# CIA build of RetroArch) is common there and looks right, but a forwarder can
+# only start a .3dsx.
+function Show-MissingCore([string]$stem) {
+    $sd = Get-SdRoot
+    $lines = @((T "Falta el core ${stem}_libretro.3dsx en la SD."))
+    if ($sd -and (Test-Path -LiteralPath "$sd\retroarch\cores\${stem}_libretro.cia")) {
+        $lines += (T "Solo esta ${stem}_libretro.cia, que no sirve para forwarders.")
+    }
+    $lines += (T "Copialo de RetroArch_3dsx.7z (la misma version que tu RetroArch) a $sd\retroarch\cores\ y pulsa Actualizar.")
+    $lines += (T 'Mientras tanto el CIA usaria el core elegido en la lista Core.')
+    Write-Log "Core missing: ${stem}_libretro.3dsx"
+    [void][System.Windows.Forms.MessageBox]::Show(($lines -join "`n`n"), $script:AppName, 'OK', 'Warning')
+}
+
 # The libretro thumbnail folder: from the extension when it says, else the core.
 function Get-ThumbSystem([string]$romPath, [string]$corePath) {
     $kind = Get-RomKind $romPath
@@ -1018,6 +1042,7 @@ function Load-Game([string]$file) {
     $txtName.Text = $clean
     $core = Find-Core $file
     if ($core) { $cmbCore.SelectedItem = $core }
+    else { $want = Get-WantedCore $file; if ($want) { Show-MissingCore $want } }
     $txtPub.Text = Get-PlatformName (Get-CurrentSystem)
     Update-Sound
 
@@ -1489,14 +1514,17 @@ function Show-Batch {
                 [void]$it.SubItems.Add((T ($g.File.Substring($txtDir.Text.TrimEnd('\').Length).TrimStart('\'))))
                 # The core follows the extension; unknown ones (.bin, .7z...) take the main window's.
                 $core = Find-Core $g.File
+                $want = $(if ($core) { $null } else { Get-WantedCore $g.File })
                 $g | Add-Member -NotePropertyName Core -NotePropertyValue $(if ($core) { $core } else { [string]$cmbCore.SelectedItem }) -Force
-                [void]$it.SubItems.Add((T ((Get-CoreStem $g.Core) + $(if ($core) { '' } else { ' (elegido)' }))))
+                if ($want) { [void]$it.SubItems.Add((T "$want (falta .3dsx)")) }
+                else { [void]$it.SubItems.Add((T ((Get-CoreStem $g.Core) + $(if ($core) { '' } else { ' (elegido)' })))) }
                 $note = $g.Note
                 $has = $reg.Contains($sdRom)
                 if ($has) { $note = $(if ($note) { "$note, " } else { '' }) + 'ya tiene forwarder' }
                 [void]$it.SubItems.Add((T ($note)))
                 $it.Tag = $g
-                $it.Checked = -not $g.Dup -and -not ($has -and $chkSkip.Checked)
+                # Without its .3dsx core the CIA would start the wrong one.
+                $it.Checked = -not $g.Dup -and -not ($has -and $chkSkip.Checked) -and -not $want
                 if ($g.Dup) { $it.ForeColor = [System.Drawing.Color]::Gray }
                 [void]$lv.Items.Add($it)
             }

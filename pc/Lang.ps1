@@ -16,6 +16,7 @@ $script:EnText = @{
     'Listo.' = 'Ready.'
     'SD:' = 'SD:'
     'Actualizar' = 'Refresh'
+    'Mientras tanto el CIA usaria el core elegido en la lista Core.' = 'Until then the CIA would use the core chosen in the Core list.'
     'Elegir juego...' = 'Choose game...'
     'Varios juegos...' = 'Several games...'
     'Ningun juego seleccionado' = 'No game selected'
@@ -259,6 +260,10 @@ $script:EnPatterns = @(
     @('^Listo, v(\S+) \(nuevo\)$', 'Done, v$1 (new)'),
     @('^Listo, (\S+)$', 'Done, $1'),
     @('^(.+) \(elegido\)$', '$1 (picked)'),
+    @('^(\S+) \(falta \.3dsx\)$', '$1 (.3dsx missing)'),
+    @('^Falta el core (\S+) en la SD\.$', 'The core $1 is missing on the SD.'),
+    @('^Solo esta (\S+), que no sirve para forwarders\.$', 'There is only $1, which does not work for forwarders.'),
+    @('^Copialo de RetroArch_3dsx\.7z \(la misma version que tu RetroArch\) a (.+) y pulsa Actualizar\.$', 'Copy it from RetroArch_3dsx.7z (the same version as your RetroArch) to $1 and press Refresh.'),
     @('^se creara \.m3u \((\d+) discos\)$', '.m3u will be written ($1 discs)'),
     @('^otro formato de (.+)$', 'another format of $1'),
     @('^(\d+) juegos en ids_anteriores\.txt$', '$1 games in ids_anteriores.txt'),
